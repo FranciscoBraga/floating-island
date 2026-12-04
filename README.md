@@ -14,7 +14,7 @@ Feito a partir do GDD "GDD — Ilha Flutuante".
 - [Como rodar](#como-rodar)
 - [Controles](#controles)
 - [Como se joga](#como-se-joga)
-- [Poderes do Tobé](#poderes-do-tobé)
+- [Poderes do Tobé](#poderes-do-tobé) (e o [Pulo do Tobé](#pulo-do-tobé))
 - [Itens](#itens)
 - [Monstros](#monstros)
 - [Caranguejos e siri](#caranguejos-e-siri)
@@ -87,11 +87,11 @@ A tela é **1280×720 em paisagem**. No computador a janela abre em 960×540 e p
 
 **Peças afundam**
 
-- Cada peça afunda **60 segundos** depois de grudar. Aos 45 s aparecem rachaduras, e nos últimos 10 s a água sobe.
+- Cada peça afunda depois de grudar, e o tempo depende do mundo em que ela grudou: **120 s** no Mundo 1, **105 s** no 2, **90 s** no 3 e **80 s** no 4. No último quarto do tempo aparecem rachaduras, e nos últimos 10 s a água sobe.
 - O Tobé **não pisa em peça rachada**: ele dá a volta, e tocar numa peça rachada não manda ele para lá.
 - Se a peça do Tobé afundar mesmo assim, ele **pula para a peça mais perto**.
 - Pedaços que ficam separados do Tobé se soltam e vão à deriva.
-- **Fim de jogo:** quando **todas as peças afundarem** ou quando o Tobé perder todos os corações.
+- **Fim de jogo:** quando **todas as peças afundarem** ou quando o Tobé perder todos os corações. O [Pulo do Tobé](#pulo-do-tobé) pode salvar a partida.
 
 **O Tobé**
 
@@ -137,6 +137,14 @@ Guarda um poder por vez; pegar outro troca o que estava lá (menos enquanto um e
 
 ![Super soco e conserto ligados](docs/super_soco.png)
 
+### Pulo do Tobé
+
+- **Barra própria** à esquerda dos poderes (ícone de arco com seta). Ela enche sozinha em **3 minutos**.
+- **Quando é usado:** com a barra cheia, quando todas as peças da ilha têm menos de 6 s de vida e há uma ilha por perto (na tela, a até 7 peças de distância, sem monstro e sem coqueiro).
+- **A escolha:** o jogo fica em câmera lenta (30%), aparece "Pulo do Tobé!" e as ilhas possíveis ganham um anel de **bolinhas brancas**, com uma trilha de bolinhas saindo do Tobé. As ilhas continuam andando, só que devagar.
+- **Tocar numa ilha marcada:** o Tobé pula num arco até ela, e ela vira a ilha nova (1 peça, com o tempo de vida do mundo atual). A ilha velha fica para trás afundando, e os monstros dela vão junto. Se a ilha nova trazia item, ele fica na peça.
+- Se ninguém tocar, a ilha afunda e o jogo acaba como antes.
+
 ## Itens
 
 Chegam em cima das ilhas. O Tobé pega quando passa por eles.
@@ -151,7 +159,7 @@ Chegam em cima das ilhas. O Tobé pega quando passa por eles.
 | Peixe | +1 coração (ou +150 pontos com a vida cheia) — veja [Vida no mar](#vida-no-mar) |
 | Orbe de poder | Enche meia barra do poder |
 | **Ilha dourada** | Gruda em qualquer cor e traz tesouro (+300) |
-| **Ilha de uma cor só** (rara, 1 em 30) | Os 4 lados da mesma cor e brilho em volta. Precisa da cor certa, mas dura **3 minutos** e enche o dobro da barra |
+| **Ilha de uma cor só** (rara, 1 em 30) | Os 4 lados da mesma cor e brilho em volta. Precisa da cor certa, mas dura **4 minutos** e enche o dobro da barra |
 | **Peixe arco-íris** (raro, 1 em 8 peixes) | Enche por completo um poder sorteado e dá +200 pontos. Vai para o álbum |
 | **Cavalo-marinho** (raro, 1 em 15 peixes) | Igual ao peixe arco-íris e vai para o álbum |
 | **Conchas** (5 tipos, 1 em 20 ilhas) | +50 pontos e vão para o álbum. Conchas que faltam no álbum aparecem mais |
@@ -256,12 +264,24 @@ A tela inicial tem um botão **Álbum** com as coisas raras que o jogador já ac
 
 ## Vida no mar
 
-Embaixo d'água passam **sombras de tubarões, baleias e cardumes**. Elas mexem a cauda e escurecem à noite.
+Embaixo d'água passam sombras de **tubarões, tubarões-martelo, baleias, lulas, tartarugas, garoupas e cardumes**. As silhuetas foram feitas no Gemini e o corpo ondula em código: a cauda balança mais que a cabeça, a lula nada por jatos (encolhe e estica) e a tartaruga rema devagar. As sombras escurecem à noite. Baleia, tartaruga e tubarão-martelo são raros.
 
 - Cardumes com **bolhinhas** estão prontos para soltar um peixe.
 - Leve a ilha por cima de um cardume: **um peixe pula** numa peça livre, e o Tobé come.
 - Cada cardume solta um peixe a cada 12 s.
 
+**Céu e clima**
+
+- **Nuvens:** sombras grandes e macias passam por cima de tudo, como se tampassem o sol. Com chuva há mais nuvens e mais escuras; à noite elas somem.
+- **Chuva:** pancadas passageiras de 14 a 20 s nos Mundos 2 e 3 (a cada 35 a 55 s) e chuva o tempo todo no Mundo 4. As gotas fazem anéis na água.
+- **Raios:** com chuva, caem raios de verdade (a cada 6 a 11 s; 4 a 8 s na tempestade), no mar ou na ilha. **Se acertar o Tobé, ele só leva um susto** ("Que susto!" e faíscas): não perde coração nem fica parado.
+- **Noite:** o mar reflete o céu, com estrelas piscando (que andam mais devagar que o mar) e a lua com o brilho tremendo nas ondas.
+
+**Correntes** (a partir do Mundo 2)
+
+- Vêm de **qualquer um dos 8 lados**, a cada 12 a 18 s, e duram 3 s.
+- **Aviso:** 1,5 s antes, um **sopro** (imagem de vento com espirais, feita no Gemini) aparece pulsando do lado de onde a corrente vem.
+- **Empurram a sua ilha** (70% da força) e as ilhas que estão chegando. Enquanto duram, sopros passam pela ilha.
 ## Mundos
 
 O modo atual é **arcade contínuo**: os mundos mudam a cada 80 s, e o último dura até o fim.
@@ -269,8 +289,8 @@ O modo atual é **arcade contínuo**: os mundos mudam a cada 80 s, e o último d
 | Mundo | Novidade |
 | --- | --- |
 | 1 · Mar Calmo | Aprendizado: poucas ilhas, só gorilas |
-| 2 · Correntes | Correntes empurram as ilhas que chegam; **ondas de ilhas** (3 de uma vez); **ondas de caranguejos**; **missão da baleia** |
-| 3 · Mar Noturno | Escuro, monstros mais fortes; **coqueiro atirador** |
+| 2 · Correntes | Correntes de todos os lados empurram a sua ilha e as que chegam; pancadas de chuva; **ondas de ilhas** (3 de uma vez); **ondas de caranguejos**; **missão da baleia** |
+| 3 · Mar Noturno | Escuro, o mar reflete estrelas e lua, monstros mais fortes; **coqueiro atirador** |
 | 4 · Tempestade | Chuva, relâmpagos e ondas de 4 a 5 ilhas; **onda de tubarões** |
 
 ## Pontuação
@@ -296,7 +316,8 @@ godot/
 │   ├── incoming.gd        ilha que chega flutuando (4 cores, item ou monstro)
 │   ├── actor.gd           Tobé e monstros andando pela grade
 │   ├── hud.gd             interface: corações, pontos, poderes, avisos, menu, fim, toques
-│   ├── sealife.gd         sombras dos animais marinhos e cardumes
+│   ├── sealife.gd         sombras dos animais marinhos e cardumes (corpo ondulando)
+│   ├── weather.gd         nuvens, raios, sopro da corrente, alvos e arco do Pulo
 │   ├── fishjump.gd        animação do peixe pulando na ilha
 │   ├── crab.gd            caranguejos, siri e tubarões (movimento depois da batida e desenho)
 │   ├── whale.gd           baleia da missão (bichinhos nas costas, relógio, jato d'água)
@@ -317,7 +338,9 @@ Quase todos os números ficam em `scripts/g.gd`:
 
 | Constante | Para que serve |
 | --- | --- |
-| `PIECE_LIFE`, `CRACK_AT` | Quando a peça afunda (60 s) e quando racha (45 s) |
+| `WORLDS[i]["life"]`, `PIECE_LIFE`, `UNSAFE_FRAC` | Vida da peça em cada mundo (120/105/90/80 s) e a parte final em que ela racha (25%) |
+| `JUMP_FILL`, `JUMP_WHEN`, `JUMP_SLOWMO`, `JUMP_RANGE` | Pulo do Tobé: tempo para encher, quando a escolha abre, câmera lenta e alcance |
+| `CURRENT_ISLAND` | Quanto a corrente empurra a sua ilha |
 | `SPIN_MIN`, `SPIN_MAX`, `SPIN_ACCEL`, `HOLD_RAMP` | Velocidade e suavidade do giro |
 | `MOVE_MIN`, `MOVE_MAX`, `MOVE_ACCEL`, `MOVE_FRICTION` | Velocidade do movimento e o quanto a ilha desliza depois de soltar |
 | `POWER_INFO`, `POWER_PICKUP`, `POWER_PER_ATTACH` | Duração dos poderes e quanto cada orbe/encaixe enche a barra |
@@ -338,13 +361,16 @@ Quase todos os números ficam em `scripts/g.gd`:
 
 **Personagens:** o Tobé, o gorila, a hiena, o Mapinguari e o Boitatá foram gerados no Gemini. Os originais estão em `assets/raw` e os recortes em `assets/sprites`.
 
-**Desenhos em código:** peças, itens, poderes, peixe, sombras dos animais e interface, no mesmo estilo cartunesco.
+**Sombras do mar:** tubarão, tubarão-martelo, baleia, lula, tartaruga, garoupa, peixe dos cardumes e o sopro da corrente foram gerados no Gemini (pelo navegador), vistos de cima. Os originais estão em `assets/raw/sombra_*.png`.
+
+**Desenhos em código:** peças, itens, poderes, peixe e interface, no mesmo estilo cartunesco.
 
 **Trocar um desenho por imagem:** coloque um PNG com fundo transparente em `assets/sprites/` com um destes nomes. Ele substitui o desenho na hora (abra o projeto na Godot uma vez para importar):
 
 `tobe`, `gorila`, `hiena`, `mapinguari`, `boitata`, `tesouro`, `comida`, `vida`, `ancora`, `escudo`, `peixe`,
 `poder_ima`, `poder_coracao`, `poder_soco`, `poder_conserto`, `poder_giro`, `poder_bolha`, `poder_estrela`, `poder_cocos`, `caranguejo`, `siri`, `cavalo_marinho`,
-`concha_vieira`, `concha_caramujo`, `concha_buzio`, `concha_mexilhao`, `concha_bolacha`, `sombra_tubarao`, `sombra_baleia`, `sombra_peixe`.
+`concha_vieira`, `concha_caramujo`, `concha_buzio`, `concha_mexilhao`, `concha_bolacha`, `sombra_tubarao`, `sombra_baleia`, `sombra_peixe`,
+`sombra_martelo`, `sombra_lula`, `sombra_tartaruga`, `sombra_garoupa`, `sombra_sopro`.
 
 Os poderes aparecem dentro de uma medalha colorida, então o PNG deve ter só o objeto.
 O `caranguejo` é pintado com a cor dele por cima, então deve ser **branco ou cinza claro**, visto de cima, com as garras para cima.
@@ -396,6 +422,9 @@ Precisa do Python com `google-genai` e `Pillow`.
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_missoes       # baleia, desafio e estrela-do-mar
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_pacote4       # coqueiro, tubarões, conchas, Tobé de pirata ("parado" deixa o Tobé quieto)
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_album aberto  # tela do álbum
+~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_clima mundo3  # nuvens, corrente, chuva e mar da noite ("raios" força raios)
+~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_pulo          # escolha do Pulo do Tobé (bolinhas brancas)
+# qualquer demo + "foto": salva 3 fotos da tela em user://foto_1.png ... e fecha
 
 # teste: a peça do Tobé afunda e ele deve pular para outra (imprime o resultado)
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --headless --path . -- test_sink
@@ -411,6 +440,9 @@ Precisa do Python com `google-genai` e `Pillow`.
 
 # teste: regras do pacote 4 (coqueiro, coco, Chuva de cocos, tubarão, cavalo-marinho, conchas e álbum)
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --headless --path . -- test_pacote4
+
+# teste: Pulo do Tobé (câmera lenta, alvos, pulo para a ilha nova)
+~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --headless --path . -- test_pulo
 ```
 
 Os modos de teste não gravam recorde nem álbum.
@@ -455,8 +487,9 @@ O SDK Android (`~/Android/Sdk`), o Java 17 e a chave de depuração já estão c
 Em relação ao GDD:
 
 - **Campanha com fases e chefes:** hoje é só o modo arcade. As 20 fases em JSON e os chefes (Gorila Rei etc.) ainda não foram feitos.
-- **Arte em imagem** dos itens, poderes e sombras: hoje são desenhados em código, mas dá para trocar (veja [Arte e som](#arte-e-som)).
+- **Arte em imagem** dos itens e poderes: hoje são desenhados em código, mas dá para trocar (veja [Arte e som](#arte-e-som)).
 - **Música:** só um tema do Suno; o GDD prevê um por mundo.
 - **Elementos do GDD que faltam:** redemoinhos, ilha dupla, ilha grande e ilha camaleão.
+- **Limite de 50 peças** decidido no GDD: ainda não aplicado.
 - **Ilhas hexagonais** (6 lados): proposta em análise.
 - **Versão de loja:** o APK atual é de teste; falta a chave de release e os ícones do app.

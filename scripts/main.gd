@@ -12,6 +12,7 @@ const FishJump = preload("res://scripts/fishjump.gd")
 const Crab = preload("res://scripts/crab.gd")
 const Whale = preload("res://scripts/whale.gd")
 const Coco = preload("res://scripts/coco.gd")
+const Weather = preload("res://scripts/weather.gd")
 
 var state := "menu"
 var world: Node2D
@@ -78,6 +79,12 @@ var coco_targets: Array = [] # alvos que já têm um coco voando
 var album := {}              # coleção: id -> quantas vezes pegou (fica salvo)
 var outfit := ""             # visual do Tobé em uso (liberado no álbum)
 var stats := {"poderes": 0, "peixes": 0, "pulos": 0}   # só para o robô de teste
+var weather: Node2D          # nuvens, raios, sopro da corrente e alvos do pulo
+var shower_t := 40.0         # contagem até a próxima pancada de chuva (mundos 2 e 3)
+var shower_left := 0.0       # segundos de chuva que ainda faltam
+var jump_charge := 0.0       # Pulo do Tobé: barra (0..1) que enche sozinha em G.JUMP_FILL s
+var jump_choice := false     # escolhendo a ilha do pulo (jogo em câmera lenta)
+var jump_targets: Array = [] # ilhas que dá para pular (com bolinhas brancas)
 
 
 func _ready() -> void:
@@ -107,6 +114,9 @@ func _ready() -> void:
 	world.add_child(crab_root)
 	fx_root = Node2D.new()
 	world.add_child(fx_root)
+	weather = Weather.new()
+	weather.main = self
+	world.add_child(weather)
 	cam = Camera2D.new()
 	world.add_child(cam)
 	cam.make_current()
@@ -192,11 +202,62 @@ func _ready() -> void:
 		start_game()
 		island.cells[Vector2i(1, 0)] = {"elem": 0, "edges": G.random_edges(), "born": 0.0}
 		island.recompute_pivot()
-		island.cells[Vector2i.ZERO]["born"] = -59.0
+		island.cells[Vector2i.ZERO]["born"] = -(G.PIECE_LIFE - 1.0)
 		island.tobe.stun = 5.0
 		get_tree().create_timer(2.5).timeout.connect(func():
 			print("[teste] estado=", state, " peças=", island.cells.size(), " tobe=", island.tobe.cell(), " pulos=", stats["pulos"])
 			get_tree().quit())
+	if OS.get_cmdline_user_args().has("demo_clima"):
+		# nuvens, corrente com sopro, chuva com raios e o mar da noite (-- demo_clima mundo3)
+		start_game()
+		for i in range(1, G.WORLDS.size()):
+			if OS.get_cmdline_user_args().has("mundo%d" % (i + 1)):
+				_apply_world(i, false)
+				night = G.WORLDS[i]["night"]
+		hearts = 5
+		current_t = 1.5
+		shower_left = 30.0
+		rain = 1.0 if world_idx >= 1 else 0.0
+		lightning_t = 1.0
+		if OS.get_cmdline_user_args().has("raios"):
+			for k in 6:
+				get_tree().create_timer(0.6 + k * 0.7, true, false, true).timeout.connect(_lightning)
+	if OS.get_cmdline_user_args().has("foto"):
+		# salva 3 fotos da tela (user://foto_1.png ...) e fecha
+		for k in 3:
+			get_tree().create_timer(2.0 + k * 1.6, true, false, true).timeout.connect(func():
+				get_viewport().get_texture().get_image().save_png("user://foto_%d.png" % (k + 1))
+				if k == 2:
+					get_tree().quit())
+	if OS.get_cmdline_user_args().has("test_pulo") or OS.get_cmdline_user_args().has("demo_pulo"):
+		# ilha quase afundando, barra do pulo cheia e uma ilha por perto: a escolha abre em câmera lenta
+		var demo := OS.get_cmdline_user_args().has("demo_pulo")
+		start_game()
+		island.cells[Vector2i.ZERO]["born"] = -(G.PIECE_LIFE - (8.0 if demo else 5.0))
+		jump_charge = 1.0
+		for k in 2:
+			var inc := Incoming.new()
+			inc.edges = G.random_edges()
+			inc.position = island.position + Vector2(260.0 if k == 0 else -230.0, -150.0 + k * 260.0)
+			inc.vel = Vector2(-12.0 if k == 0 else 15.0, 6.0)
+			inc.sea_color = island.sea_color
+			incoming_root.add_child(inc)
+		if not demo:
+			get_tree().create_timer(0.5, true, false, true).timeout.connect(func():
+				var opened := jump_choice
+				var slow := Engine.time_scale
+				var n := jump_targets.size()
+				var target: Vector2 = jump_targets[0].position if n > 0 else Vector2.ZERO
+				if n > 0:
+					_jump_to(jump_targets[0])
+				get_tree().create_timer(1.0, true, false, true).timeout.connect(func():
+					var ok: bool = opened and is_equal_approx(slow, G.JUMP_SLOWMO) and n == 2 and state == "play" \
+						and island.cells.size() == 1 and island.position.distance_to(target) < 60.0 and jump_charge < 0.05 \
+						and Engine.time_scale == 1.0
+					print("[teste] pulo: abriu=", opened, " lento=", slow, " alvos=", n, " estado=", state, " peças=", island.cells.size(),
+						" vida nova=", island.remaining(Vector2i.ZERO) if island.cells.size() > 0 else 0.0)
+					print("[teste] pulo: ", "OK" if ok else "FALHOU")
+					get_tree().quit()))
 	if OS.get_cmdline_user_args().has("demo_over"):
 		start_game()
 		score = 4200
@@ -602,6 +663,8 @@ func _bot(delta: float) -> void:
 	if bot_t > 0.0:
 		return
 	bot_t = 0.35
+	if jump_choice and not jump_targets.is_empty():
+		_jump_to(jump_targets[0])
 	for id in G.POWERS:
 		if power_charge[id] >= 1.0 and randf() < 0.3:
 			activate_power(id)
@@ -629,6 +692,11 @@ func start_game() -> void:
 	current_left = 0.0
 	current_warn = 0.0
 	anchor_t = 0.0
+	shower_t = randf_range(35.0, 50.0)
+	shower_left = 0.0
+	jump_charge = 0.0
+	jump_choice = false
+	jump_targets.clear()
 	for id in G.POWERS:
 		power_charge[id] = 0.0
 		power_left[id] = 0.0
@@ -666,6 +734,8 @@ func game_over(reason: String) -> void:
 	state = "over"
 	death_reason = reason
 	island.preview = {}
+	jump_choice = false
+	jump_targets.clear()
 	Engine.time_scale = 1.0
 	sfx.play("over")
 	var new_record := score > best_score
@@ -786,7 +856,10 @@ func _process(delta: float) -> void:
 	sea_life.night = night
 	var W: Dictionary = G.WORLDS[world_idx]
 	night = move_toward(night, W["night"], delta * 0.4)
-	rain = move_toward(rain, 1.0 if W["storm"] else 0.0, delta * 0.4)
+	var rain_want := 1.0 if W["storm"] else (0.75 if shower_left > 0.0 else 0.0)
+	rain = move_toward(rain, rain_want if state == "play" else 0.0, delta * 0.4)
+	sea_mat.set_shader_parameter("night", night)
+	sea_mat.set_shader_parameter("rain", rain)
 	flash = max(0.0, flash - delta * 3.0)
 	hurt_fx = max(0.0, hurt_fx - delta * 2.0)
 	var low := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008) if (state == "play" and hearts == 1) else 0.0
@@ -866,12 +939,8 @@ func _play(delta: float) -> void:
 	var W: Dictionary = G.WORLDS[world_idx]
 
 	_update_current(delta, W)
-	if W["storm"]:
-		lightning_t -= delta
-		if lightning_t <= 0.0:
-			flash = 1.0
-			lightning_t = randf_range(5.0, 10.0)
-			sfx.play("bump", 0.5, -4.0)
+	_update_weather(delta, W)
+	_update_jump(delta)
 
 	if anchor_t > 0.0:
 		anchor_t -= delta
@@ -909,7 +978,8 @@ func _update_current(delta: float, W: Dictionary) -> void:
 		current_t -= delta
 		if current_t <= 0.0:
 			current_warn = 1.5
-			current_dir = [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN].pick_random()
+			# vem de qualquer um dos 8 lados
+			current_dir = Vector2.RIGHT.rotated(randi() % 8 * PI / 4.0)
 			sfx.play("whoosh", 1.0, -6.0)
 	if current_warn > 0.0:
 		current_warn -= delta
@@ -917,15 +987,159 @@ func _update_current(delta: float, W: Dictionary) -> void:
 			current_left = 3.0
 	if current_left > 0.0:
 		current_left -= delta
-		# a corrente empurra as ilhas que estão chegando
+		# a corrente empurra as ilhas que estão chegando e também a ilha do jogador
+		var push := current_dir * (70.0 + 15.0 * world_idx) * delta
 		for inc in incoming_root.get_children():
 			if not inc.drifting:
-				inc.position += current_dir * (70.0 + 15.0 * world_idx) * delta
+				inc.position += push
+		island.position += push * G.CURRENT_ISLAND
 		if randf() < delta * 14.0:
 			var p: Vector2 = island.position + Vector2(randf_range(-1, 1), randf_range(-1, 1)) * (island.radius_cells() + 1.5) * G.TILE
 			burst(p, Color(1, 1, 1, 0.8), 6, 60.0, 0.6)
 		if current_left <= 0.0:
 			current_t = randf_range(12.0, 18.0)
+
+
+## Vida de uma peça que gruda agora (cada mundo afunda mais rápido).
+func world_life() -> float:
+	return float(G.WORLDS[world_idx]["life"])
+
+
+# ---------- clima: chuva, raios ----------
+
+func _update_weather(delta: float, W: Dictionary) -> void:
+	# pancadas de chuva passageiras nos mundos 2 e 3 (no 4 a tempestade é o tempo todo)
+	if not W["storm"] and world_idx >= 1:
+		if shower_left > 0.0:
+			shower_left -= delta
+			if shower_left <= 0.0:
+				shower_t = randf_range(35.0, 55.0)
+		else:
+			shower_t -= delta
+			if shower_t <= 0.0:
+				shower_left = randf_range(14.0, 20.0)
+	if rain < 0.5:
+		return
+	lightning_t -= delta
+	if lightning_t <= 0.0:
+		lightning_t = randf_range(4.0, 8.0) if W["storm"] else randf_range(6.0, 11.0)
+		_lightning()
+
+
+## Um raio cai no mar ou na ilha. Se acertar o Tobé, ele só leva um susto (não perde nada).
+func _lightning() -> void:
+	var view := _view_world()
+	var at: Vector2
+	var on_tobe: bool = randf() < 0.25 and not island.cells.is_empty()
+	if on_tobe:
+		at = island.cell_to_world(island.tobe.cpos)
+	else:
+		at = view.position + Vector2(randf_range(0.1, 0.9), randf_range(0.15, 0.85)) * view.size
+	weather.strike(at, view.position.y - 40.0)
+	flash = 0.8
+	shake = max(shake, 5.0)
+	sfx.play("bump", 0.45, -3.0)
+	if on_tobe:
+		burst(at, Color("fff36b"), 18, 240.0, 0.5)
+		popup(at + Vector2(0, -50), "Que susto!", Color("fff36b"))
+		island.tobe.scare_t = 0.8
+	else:
+		splash(at)
+
+
+# ---------- Pulo do Tobé ----------
+
+func _update_jump(delta: float) -> void:
+	if not jump_choice:
+		jump_charge = min(1.0, jump_charge + delta / G.JUMP_FILL)
+	# a ilha está para afundar inteira?
+	var sinking: bool = not island.cells.is_empty()
+	for c in island.cells:
+		if island.remaining(c) > G.JUMP_WHEN:
+			sinking = false
+			break
+	if jump_charge < 1.0 or not sinking:
+		if jump_choice:
+			_end_jump_choice()
+		return
+	jump_targets = _jump_candidates()
+	if jump_targets.is_empty():
+		if jump_choice:
+			_end_jump_choice()
+		return
+	if not jump_choice:
+		jump_choice = true
+		sfx.play("gold", 0.8)
+		hud.banner("Pulo do Tobé!", "Toque numa ilha com bolinhas brancas")
+	Engine.time_scale = G.JUMP_SLOWMO
+
+
+func _end_jump_choice() -> void:
+	jump_choice = false
+	jump_targets.clear()
+	Engine.time_scale = 1.0
+
+
+## Ilhas por perto que servem de casa nova: na tela, sem monstro, sem coqueiro.
+func _jump_candidates() -> Array:
+	var out := []
+	var view := _view_world().grow(-30.0)
+	for inc in incoming_root.get_children():
+		if inc.drifting or inc.is_queued_for_deletion() or inc.cargo == "monster" or inc.cargo == "coqueiro":
+			continue
+		if not view.has_point(inc.position):
+			continue
+		if inc.position.distance_to(island.position) > G.JUMP_RANGE * G.TILE:
+			continue
+		out.append(inc)
+	return out
+
+
+## Toque durante a escolha: se acertar uma ilha marcada, o Tobé pula para ela.
+func tap_jump(screen_pos: Vector2) -> bool:
+	if state != "play" or not jump_choice:
+		return false
+	var wp: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_pos
+	var best = null
+	var bd := G.TILE * 1.2
+	for inc in jump_targets:
+		if not is_instance_valid(inc):
+			continue
+		var d: float = inc.position.distance_to(wp)
+		if d < bd:
+			bd = d
+			best = inc
+	if best == null:
+		return false
+	_jump_to(best)
+	return true
+
+
+func _jump_to(inc) -> void:
+	var from: Vector2 = island.cell_to_world(island.tobe.cpos)
+	var to: Vector2 = inc.position
+	# a ilha velha fica para trás afundando (os monstros vão junto)
+	island.monsters.clear()
+	for c in island.cells.keys():
+		_detach(c)
+	var edges: Array = G.random_edges() if inc.wild else island.local_edges(inc)
+	if inc.mono:
+		edges = G.random_edges()
+	island.position = to
+	island.rebase(-1, edges, world_life())
+	if inc.cargo == "item" and not inc.wild:
+		island.items[Vector2i.ZERO] = inc.kind
+	if inc.wild:
+		score += 300
+	inc.queue_free()
+	jump_charge = 0.0
+	_end_jump_choice()
+	weather.jump_fx(from, to)
+	island.tobe_hidden = 0.6
+	stats["pulos"] += 1
+	sfx.play("whoosh", 1.3)
+	burst(to, Color(1, 1, 1, 0.9), 18, 220.0, 0.6)
+	popup(to + Vector2(0, -50), "Pulou! Ilha nova!", Color("bdf2ff"))
 
 
 # ---------- afundamento ----------
@@ -1384,7 +1598,7 @@ func combo_mult() -> int:
 func _attach(inc, slot: Vector2i, elem: int) -> void:
 	# a dourada vira uma peça comum de 4 cores depois de encaixar
 	var edges: Array = G.random_edges() if inc.wild else island.local_edges(inc)
-	island.add_cell(slot, elem, edges, G.MONO_LIFE if inc.mono else G.PIECE_LIFE)
+	island.add_cell(slot, elem, edges, G.MONO_LIFE if inc.mono else world_life(), inc.mono)
 	combo += 1
 	best_combo = max(best_combo, combo)
 	var wp: Vector2 = island.cell_to_world(Vector2(slot))
@@ -1401,7 +1615,7 @@ func _attach(inc, slot: Vector2i, elem: int) -> void:
 			if was < 1.0 and power_charge[pid] >= 1.0:
 				popup(wp + Vector2(0, -44), G.POWER_INFO[pid]["name"] + " pronto!", G.POWER_INFO[pid]["color"].lightened(0.3))
 	if inc.mono:
-		popup(wp + Vector2(0, 40), "Ilha rara! Dura 3 min", Color("fff3c4"))
+		popup(wp + Vector2(0, 40), "Ilha rara! Dura 4 min", Color("fff3c4"))
 	challenge_event("combo", combo)
 	if not inc.wild:
 		challenge_event("cor", 1, elem)

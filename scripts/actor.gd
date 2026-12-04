@@ -18,6 +18,7 @@ var moving := false
 var anim := 0.0
 var fleeing := false
 var food_t := 0.0
+var scare_t := 0.0             # susto do raio (só aparência: não tira vida nem prende)
 var has_manual := false        # o jogador tocou num lugar da ilha
 var manual := Vector2i.ZERO    # célula tocada
 var manual_t := 0.0            # quanto tempo o Tobé espera lá antes de voltar a andar sozinho

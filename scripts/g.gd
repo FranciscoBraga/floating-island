@@ -2,9 +2,16 @@ extends Node
 ## Constantes, dados de balanceamento e funções de desenho cartunesco compartilhadas.
 
 const TILE := 72.0
-const PIECE_LIFE := 60.0           # cada peça afunda 60 s depois de anexada
-const CRACK_AT := 45.0             # rachaduras aparecem aos 45 s
-const UNSAFE_LEFT := PIECE_LIFE - CRACK_AT  # peça rachada (últimos 15 s): o Tobé não pisa nela
+const PIECE_LIFE := 120.0          # vida da peça no Mundo 1 (cada mundo tem a sua: WORLDS[i]["life"])
+const UNSAFE_FRAC := 0.25          # no último quarto da vida a peça racha e o Tobé não pisa nela
+
+# Pulo do Tobé: barra que enche sozinha; com ela cheia, quando a ilha está para afundar,
+# o jogo fica lento e o jogador escolhe uma ilha por perto para o Tobé pular.
+const JUMP_FILL := 180.0           # segundos para encher a barra
+const JUMP_WHEN := 6.0             # a escolha abre quando todas as peças têm menos disto de vida
+const JUMP_SLOWMO := 0.3           # velocidade do jogo durante a escolha
+const JUMP_RANGE := 7.0
+const CURRENT_ISLAND := 0.7        # quanto a corrente empurra a ilha do jogador (1 = igual às que chegam)            # distância máxima (em peças) da ilha alvo
 const WORLD_TIME := 80.0           # segundos por mundo no modo arcade
 
 # Giro e movimento: tocar à esquerda/direita gira E leva a ilha para aquele lado.
@@ -37,16 +44,16 @@ const GRASS := Color("8fd66a")
 const GRASS_DARK := Color("4f9a37")
 
 const WORLDS := [
-	{"name": "Mar Calmo", "sea": Color("38c6d9"), "sea2": Color("1f8fb8"),
+	{"name": "Mar Calmo", "life": 120.0, "sea": Color("38c6d9"), "sea2": Color("1f8fb8"),
 		"ipm": [12.0, 18.0], "speed": 95.0, "monster": 0.1, "item": 0.38,
 		"monsters": ["gorila"], "current": false, "night": 0.0, "storm": false, "choice": false},
-	{"name": "Correntes", "sea": Color("2fb5b0"), "sea2": Color("17788f"),
+	{"name": "Correntes", "life": 105.0, "sea": Color("2fb5b0"), "sea2": Color("17788f"),
 		"ipm": [16.0, 24.0], "speed": 110.0, "monster": 0.2, "item": 0.36,
 		"monsters": ["gorila", "hiena"], "current": true, "night": 0.0, "storm": false, "choice": true},
-	{"name": "Mar Noturno", "sea": Color("1d4f8c"), "sea2": Color("0d2550"),
+	{"name": "Mar Noturno", "life": 90.0, "sea": Color("1d4f8c"), "sea2": Color("0d2550"),
 		"ipm": [20.0, 28.0], "speed": 120.0, "monster": 0.26, "item": 0.34,
 		"monsters": ["gorila", "hiena", "mapinguari"], "current": true, "night": 0.75, "storm": false, "choice": true},
-	{"name": "Tempestade", "sea": Color("47607a"), "sea2": Color("1e2c3d"),
+	{"name": "Tempestade", "life": 80.0, "sea": Color("47607a"), "sea2": Color("1e2c3d"),
 		"ipm": [26.0, 40.0], "speed": 135.0, "monster": 0.3, "item": 0.32,
 		"monsters": ["gorila", "hiena", "mapinguari", "boitata"], "current": true, "night": 0.35, "storm": true, "choice": true},
 ]
@@ -90,7 +97,7 @@ const SPECIAL_COMBO := 8           # combo que dá o poder especial de presente
 
 # Raridades
 const MONO_CHANCE := 1.0 / 30.0    # ilha de uma cor só (4 lados iguais)
-const MONO_LIFE := 180.0           # ...e dura 3 vezes mais
+const MONO_LIFE := 240.0           # ...e dura o dobro da peça do Mundo 1
 const RARE_FISH_CHANCE := 1.0 / 8.0  # peixe arco-íris: enche um poder sorteado
 const MAX_HEARTS := 5
 
@@ -183,7 +190,8 @@ func _ready() -> void:
 	font = sf
 	for key in ["tobe", "gorila", "hiena", "mapinguari", "boitata", "tesouro", "comida", "vida", "ancora", "escudo",
 			"peixe", "poder_ima", "poder_coracao", "poder_soco", "poder_conserto",
-			"sombra_tubarao", "sombra_baleia", "sombra_peixe"]:
+			"sombra_tubarao", "sombra_baleia", "sombra_peixe", "sombra_martelo", "sombra_lula",
+			"sombra_tartaruga", "sombra_garoupa", "sombra_sopro"]:
 		var path := "res://assets/sprites/%s.png" % key
 		if ResourceLoader.exists(path):
 			textures[key] = load(path)

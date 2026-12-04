@@ -24,6 +24,7 @@ var shield := false
 var bubble := false   # Bolha do siri ligada: bolha em volta da ilha toda
 var coco_marks: Array = []  # cocos do coqueiro caindo: {"cell": Vector2i, "t": s até cair, "from": Vector2 local}
 var outfit := ""            # visual do Tobé liberado no álbum
+var tobe_hidden := 0.0     # o Tobé está no ar (pulo para outra ilha): não desenha aqui
 var powers_on := {}        # poderes ligados (para desenhar): {"ima": bool, "soco": bool, "conserto": bool}
 
 
@@ -42,7 +43,7 @@ func reset() -> void:
 	move_vel = 0.0
 	rotation = 0.0
 	position = Vector2.ZERO
-	cells[Vector2i.ZERO] = {"elem": -1, "edges": G.HOME_EDGE.duplicate(), "born": game_time}
+	cells[Vector2i.ZERO] = {"elem": -1, "edges": G.HOME_EDGE.duplicate(), "born": game_time, "life": G.PIECE_LIFE}
 	tobe = Actor.new()
 	tobe.kind = "tobe"
 	tobe.speed = 2.6
@@ -240,18 +241,44 @@ func slot_color(slot: Vector2i, inc) -> int:
 	return -1
 
 
-func add_cell(slot: Vector2i, elem: int, edges: Array, piece_life := G.PIECE_LIFE) -> void:
-	cells[slot] = {"elem": elem, "edges": edges, "born": game_time, "life": piece_life}
+func add_cell(slot: Vector2i, elem: int, edges: Array, piece_life := G.PIECE_LIFE, mono := false) -> void:
+	cells[slot] = {"elem": elem, "edges": edges, "born": game_time, "life": piece_life, "mono": mono}
 	recompute_pivot()
 
 
-## Quanto tempo a peça dura (60 s normal; 180 s a ilha de uma cor só).
+## Recomeça a ilha a partir de uma peça só (o Tobé pulou para uma ilha nova).
+## O nó continua o mesmo: o chamador põe a posição; o Tobé fica no centro.
+func rebase(elem: int, edges: Array, piece_life: float) -> void:
+	cells.clear()
+	items.clear()
+	rings.clear()
+	coco_marks.clear()
+	preview = {}
+	pivot = Vector2.ZERO
+	spin_dir = 0
+	settling = false
+	ang_vel = 0.0
+	move_vel = 0.0
+	settle_k = roundi(rotation / G.SPIN_STEP)
+	rotation = settle_k * G.SPIN_STEP
+	cells[Vector2i.ZERO] = {"elem": elem, "edges": edges, "born": game_time, "life": piece_life, "mono": false}
+	tobe.cpos = Vector2.ZERO
+	tobe.path.clear()
+	tobe.has_manual = false
+
+
+## Quanto tempo a peça dura (depende do mundo em que ela grudou; a ilha de uma cor só dura mais).
 func life(c: Vector2i) -> float:
 	return float(cells[c].get("life", G.PIECE_LIFE))
 
 
 func is_mono(c: Vector2i) -> bool:
-	return life(c) > G.PIECE_LIFE
+	return bool(cells[c].get("mono", false))
+
+
+## Últimos segundos da peça em que ela fica rachada.
+func unsafe_len(c: Vector2i) -> float:
+	return life(c) * G.UNSAFE_FRAC
 
 
 func age(c: Vector2i) -> float:
@@ -264,7 +291,7 @@ func remaining(c: Vector2i) -> float:
 
 ## Peça rachada (prestes a afundar): o Tobé não anda por cima dela.
 func is_unsafe(c: Vector2i) -> bool:
-	return remaining(c) < G.UNSAFE_LEFT
+	return remaining(c) < unsafe_len(c)
 
 
 # ---------- caminhos ----------
@@ -338,6 +365,9 @@ func step_actor(a: Actor, delta: float, spd: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_spin(delta)
+	tobe_hidden = max(0.0, tobe_hidden - delta)
+	if tobe:
+		tobe.scare_t = max(0.0, tobe.scare_t - delta)
 	for r in rings:
 		r["t"] += delta
 	rings = rings.filter(func(r): return r["t"] < 0.9)
@@ -409,11 +439,11 @@ func _draw() -> void:
 	# rachaduras e água subindo nas peças velhas
 	for c in cells:
 		var a := age(c)
-		var crack_at := life(c) - G.UNSAFE_LEFT
+		var crack_at := life(c) - unsafe_len(c)
 		if a < crack_at:
 			continue
 		var center := cell_to_local(Vector2(c))
-		var p := (a - crack_at) / G.UNSAFE_LEFT
+		var p := (a - crack_at) / unsafe_len(c)
 		var crack := Color(0.35, 0.22, 0.1, 0.4 + p * 0.5)
 		var pts := PackedVector2Array([center + Vector2(-22, -18), center + Vector2(-8, -6), center + Vector2(-14, 6),
 			center + Vector2(2, 14), center + Vector2(-2, 24)])
@@ -470,7 +500,8 @@ func _draw() -> void:
 		var lp := cell_to_local(a.cpos)
 		draw_set_transform(lp, -rotation, Vector2.ONE)
 		if a.kind == "tobe":
-			_draw_tobe(a, t)
+			if tobe_hidden <= 0.0:
+				_draw_tobe(a, t)
 		else:
 			_shadow(Vector2(0, 20), 22)
 			var hop: float = -abs(sin(a.anim * 10.0)) * 5.0 if a.moving else 0.0
@@ -568,6 +599,12 @@ func _draw_tobe(a: Actor, t: float) -> void:
 			var a0 := t * 5.0 + i * TAU / 4.0
 			draw_arc(Vector2(0, -8 + hop), 44, a0, a0 + TAU / 4.0 - 0.15, 10, G.ELEM[i], 6, true)
 		G.draw_power(self, "estrela", Vector2(0, -84 + hop + sin(t * 6.0) * 4.0), 16)
+	if a.scare_t > 0.0:
+		# susto do raio: faíscas amarelas em volta da cabeça
+		for i in 5:
+			var ang := t * 9.0 + i * TAU / 5.0
+			var p0 := Vector2(cos(ang), sin(ang)) * 30.0 + Vector2(0, -30 + hop)
+			draw_line(p0, p0 + Vector2(cos(ang), sin(ang)) * 10.0, Color("fff36b"), 3, true)
 	if a.stun > 0.0:
 		for i in 3:
 			var ang := t * 6.0 + i * TAU / 3.0

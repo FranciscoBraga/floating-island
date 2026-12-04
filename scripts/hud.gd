@@ -331,6 +331,8 @@ func _input(event: InputEvent) -> void:
 				main.activate_special()
 			elif hit_power >= 0:
 				main.activate_power(G.POWERS[hit_power])
+			elif main.tap_jump(e.position):
+				pass
 			elif main.tap_incoming(e.position):
 				pass
 			elif not main.tap_island(e.position):
@@ -503,6 +505,30 @@ func _draw_powers(vp: Vector2) -> void:
 		var el: int = G.ELEM_POWER.find(id)
 		G.draw_symbol(self, el, c + Vector2(r - 2, -r + 4), 9, G.ELEM[el], G.ELEM_DARK[el], 2)
 	_draw_special(vp)
+	_draw_jump_meter(vp)
+
+
+## Pulo do Tobé: enche sozinho (3 min). Cheio, ele é usado quando a ilha está para afundar.
+func _draw_jump_meter(vp: Vector2) -> void:
+	var c := _power_slot(vp, -1) + Vector2(-10, 0)
+	var charge: float = main.jump_charge
+	var ready := charge >= 1.0
+	var r := 26.0
+	var col := Color("bdf2ff")
+	if ready:
+		var pulse := 0.5 + 0.5 * sin(t * 5.0)
+		draw_circle(c, r + 8 + pulse * 4, Color(col, 0.2 + pulse * 0.2))
+	draw_circle(c, r, Color(0.05, 0.15, 0.3, 0.75))
+	draw_arc(c, r, -PI / 2, -PI / 2 + TAU * charge, 40, col if ready else Color(col, 0.75), 6, true)
+	# desenho: arco de pulo com seta
+	var pts := PackedVector2Array()
+	for i in 9:
+		var k := float(i) / 8.0
+		pts.append(c + Vector2(lerp(-13.0, 13.0, k), 8.0 - sin(k * PI) * 20.0))
+	draw_polyline(pts, Color.WHITE if ready else Color(1, 1, 1, 0.55), 4, true)
+	var tip: Vector2 = pts[8]
+	draw_colored_polygon(PackedVector2Array([tip + Vector2(4, 4), tip + Vector2(-8, 2), tip + Vector2(2, -9)]), Color.WHITE if ready else Color(1, 1, 1, 0.55))
+	draw_string(G.font, c + Vector2(-40, 46), "Pulo", HORIZONTAL_ALIGNMENT_CENTER, 80, 17, Color(1, 1, 1, 0.85 if ready else 0.6))
 
 
 ## 5º espaço: poder especial (vazio, guardado e brilhando, ou ligado esvaziando).
