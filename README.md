@@ -15,6 +15,8 @@ Feito a partir do GDD "GDD — Ilha Flutuante".
 - [Controles](#controles)
 - [Como se joga](#como-se-joga)
 - [Poderes do Tobé](#poderes-do-tobé) (e o [Pulo do Tobé](#pulo-do-tobé))
+- [História: a Ilha-Mãe](#história-a-ilha-mãe)
+- [Desafios do mar](#desafios-do-mar) e [Roupas do Tobé](#roupas-do-tobé)
 - [Itens](#itens)
 - [Monstros](#monstros)
 - [Caranguejos e siri](#caranguejos-e-siri)
@@ -55,7 +57,6 @@ A tela é **1280×720 em paisagem**. No computador a janela abre em 960×540 e p
 | Guiar o Tobé | Clicar numa peça da ilha | Tocar numa peça da ilha |
 | Usar um poder (barra cheia) | 1 / 2 / 3 / 4 | Tocar no ícone do poder (embaixo) |
 | Usar o poder especial | 5 | Tocar no 5º ícone (roxo) |
-| Girar uma ilha que chega (com o Redemoinho ligado) | — | Tocar na ilha |
 | Pausar | Esc / P | Botão de pausa (canto de cima) |
 | Opções (volume, menu, sair) | — | Botão de engrenagem (canto de cima) |
 | Começar / jogar de novo | Espaço / Enter | Tocar na tela |
@@ -91,6 +92,7 @@ A tela é **1280×720 em paisagem**. No computador a janela abre em 960×540 e p
 - O Tobé **não pisa em peça rachada**: ele dá a volta, e tocar numa peça rachada não manda ele para lá.
 - Se a peça do Tobé afundar mesmo assim, ele **pula para a peça mais perto**.
 - Pedaços que ficam separados do Tobé se soltam e vão à deriva.
+- **Ilha sem limite de tamanho:** quanto maior ela fica, mais a câmera se afasta.
 - **Fim de jogo:** quando **todas as peças afundarem** ou quando o Tobé perder todos os corações. O [Pulo do Tobé](#pulo-do-tobé) pode salvar a partida.
 
 **O Tobé**
@@ -126,16 +128,52 @@ Os poderes ficam numa fileira embaixo da tela, cada um com sua **barrinha**.
 
 **Poder especial (5º espaço, roxo)**
 
-Guarda um poder por vez; pegar outro troca o que estava lá (menos enquanto um especial está ligado). Hoje existem quatro:
+Guarda um poder por vez; pegar outro troca o que estava lá (menos enquanto um especial está ligado). Hoje existem dois:
 
 | Poder | Duração | Como ganhar | O que faz |
 | --- | --- | --- | --- |
-| **Redemoinho** | 8 s | Fazer combo de 8, ou pegar o orbe roxo numa ilha | Tocar numa ilha que está chegando gira as cores dela 90° no sentido horário. Não vale para a ilha dourada nem para a ilha de uma cor só. |
-| **Estrela-do-mar** | 15 s | Chega numa ilha a cada ~3 min, prêmio da baleia ou do desafio "Chegue a 12 peças" | Tobé invencível (monstro que encosta voa para o mar, caranguejo é jogado longe), as peças atuais ganham o dobro do tempo que ainda tinham e todas as barras ganham +1/4. |
 | **Chuva de cocos** | 6 s | Encaixar o coqueiro atirador na cor certa | O Tobé atira um coco a cada 0,45 s no inimigo mais perto: monstro, caranguejo ou tubarão. 1 coco derruba 1 inimigo. |
 | **Bolha do siri** | 15 s ou 1 batida | Encostar no siri a borda da cor da plaquinha dele | Uma bolha cobre a ilha toda e segura 1 caranguejo de cor errada, 1 tubarão ou 1 coco. Depois estoura. |
 
+**Estrela-do-mar (prêmio na hora)**
+
+- **O que faz:** ao pegar, **enche por completo um poder que está vazio**. Se nenhum estiver vazio, enche o mais baixo; se todos estiverem cheios, vale +300. Não fica guardada no 5º espaço.
+- **Como ganhar:** boiando sozinha no mar (a cada 55 a 80 s, some depois de 22 s: encoste a ilha nela), numa ilha que chega (a cada ~3 min), combo de 8, baleia limpinha, peixes-voadores sem nenhuma batida e os desafios "Faça combo de 6", "Chegue a 12 peças", "Desvie dos peixes-voadores" e "Escape do redemoinho".
+
 ![Super soco e conserto ligados](docs/super_soco.png)
+
+### História: a Ilha-Mãe
+
+O Tobé morava na Ilha-Mãe. Numa noite de tempestade, um raio partiu a ilha em mil pedaços, que saíram boiando pelo mar. Agora ele junta os pedaços, com a ajuda dos amigos do mar, e atravessa os 4 mares até o coração da Ilha-Mãe.
+
+**Dois modos no menu:**
+
+| Modo | O que tem |
+|---|---|
+| **Com história** | Abertura em 3 páginas desenhadas, uma frase da história na chegada de cada mundo (depois vem a dica de perigo) e o **final**: 45 s depois de chegar à Tempestade, o **coração da Ilha-Mãe** aparece (ilha dourada com um coração). Ele vem devagar seguindo a ilha e encaixa em qualquer lado. Encaixou: cena "A Ilha-Mãe voltou!" com fogos, +5000, corações cheios, todas as peças com vida cheia, todos os poderes cheios, os tubarões fogem e a chuva para por 45 s. Dá para **continuar jogando** (sem fim) ou **voltar ao menu** |
+| **Sem história** | O jogo livre de antes: sem abertura nem final, só as dicas de cada mundo |
+
+- O fim de jogo mostra "Ilha-Mãe salva!" quando o final aconteceu na partida. O jogo conta (e salva) quantas vezes a Ilha-Mãe foi salva.
+- Os textos estão em `G.STORY` e `G.CHAPTERS`; os tempos do final em `G.HEART_AFTER`, `G.HEART_RETRY` e `G.HEART_POINTS`.
+
+### Desafios do mar
+
+Aparecem um de cada vez, como a baleia, o coqueiro e as ondas de bichos.
+
+| Desafio | A partir de | Como funciona | Prêmio |
+|---|---|---|---|
+| **Tartaruga das profundezas** | Mundo 1 (aos 40 s, depois a cada 70 a 95 s) | Sobe de repente do fundo com um presente nas costas e espera 28 s. Se estiver fora da tela, uma seta verde na borda mostra onde ela está. Leve a ilha até encostar nela | Uma **roupa nova** para o Tobé (já vestida) e uma vantagem na hora: chapéu = +1 vida; colar = +25% em todos os poderes; óculos ou tapa-olho = todas as peças da ilha voltam a ter vida cheia. Se já tiver todas as roupas: +500 e a vantagem |
+| **Peixes-voadores** | Mundo 2 | 12 peixes saltam **só na vertical**, um de cada vez, mirando onde a ilha está. Antes de cada um aparece uma linha tracejada e uma setinha. A cada **5 batidas** na ilha, uma peça quebra (nunca a do Tobé). A Bolha protege | Desviou de todos: +400 e uma estrela-do-mar |
+| **Redemoinho** | Mundo 2 (aos 30 s do jogo, depois a cada 40 a 55 s) | Nasce do lado da ilha e gira por 14 s, puxando a ilha (mais forte perto do meio, até 150 px/s; andando segurando chega a 240). Se o meio da ilha chegar ao centro, ela fica **presa e gira sozinha por 5 s**: o jogador perde o controle e o Tobé fica tonto. **Não afunda.** Depois solta e termina o giro no passo de 90° | Escapou (ele sumiu sem pegar): +200 |
+| **Sereia** | Mundo 2 | Passa devagar sentada numa ilhota de 4 cores que **gira devagar**, levantando uma concha de uma cor. Encoste quando o lado daquela cor estiver virado para a sua ilha | +300 e, sorteado: um item (vida, escudo, tesouro ou âncora) ou **+50% na barra do poder** daquela cor. Cor errada: ela só mergulha |
+
+### Roupas do Tobé
+
+- **Cabide** ao lado da engrenagem (no jogo e na tela inicial). Abre uma tela por cima do jogo, que fica pausado: dá para trocar de roupa no meio da partida.
+- **Um item por lugar:** cabeça (chapéu de marinheiro, cartola, coroa de conchas, chapéu de pirata), pescoço (colar de conchas, colar de pérolas), olho (tapa-olho, óculos de sol) e corpo (boia).
+- **Como ganha:** a tartaruga traz os chapéus, colares, tapa-olho e óculos; as páginas do álbum liberam a coroa, o chapéu de pirata e a boia.
+- **Vantagem enquanto veste:** chapéu = +1 vida ao começar a partida; colar = poderes enchem 10% mais rápido; óculos ou tapa-olho = peças novas duram 10% mais. A boia é só estilo.
+- O que o Tobé está vestindo e as roupas ganhas ficam salvos no aparelho.
 
 ### Pulo do Tobé
 
@@ -207,12 +245,14 @@ O primeiro vem aos 10 s; depois de cumprir um, o próximo vem 8 s depois. Um des
 | Desafio | A partir do | Prêmio |
 | --- | --- | --- |
 | Coma 5 peixes | Mundo 1 | Vida cheia |
-| Faça combo de 6 | Mundo 1 | Redemoinho |
+| Faça combo de 6 | Mundo 1 | Estrela-do-mar |
 | Encaixe 5 peças de uma cor (sorteada) | Mundo 1 | Barra do poder daquela cor cheia |
 | Jogue 3 monstros ao mar | Mundo 2 | Chuva de cocos |
 | Defenda 5 caranguejos | Mundo 2 | Bolha do siri |
 | Desvie de 1 onda de tubarões | Mundo 4 | Bolha do siri |
 | Chegue a 12 peças | Mundo 3 | Estrela-do-mar |
+| Desvie de 1 onda de peixes-voadores | Mundo 2 | Estrela-do-mar |
+| Escape de 1 redemoinho | Mundo 2 | Estrela-do-mar |
 
 Se o prêmio é um especial e o 5º espaço está ligado, o prêmio vira +300 pontos.
 
@@ -221,7 +261,8 @@ Se o prêmio é um especial e o 5º espaço está ligado, o prêmio vira +300 po
 - Uma baleia sobe ao lado da ilha, na mesma altura (a ilha anda para os lados), com **4 bichinhos coloridos nas costas**.
 - Encoste em cada bichinho a **borda da mesma cor** para limpá-lo (+100 × combo). Cor errada só mostra um aviso.
 - Ela fica 30 s; um relógio em cima dela mostra o tempo e quantos já foram limpos.
-- **Limpou os 4:** jato d'água, +500 e a **estrela-do-mar** no 5º espaço. Se o 5º espaço já tiver algo, todas as barras enchem.
+- Toda desenhada em código na Godot: **pisca** de vez em quando e solta **jatinhos d'água** pelo respiradouro enquanto espera; no fim, fecha os olhos feliz no jato grande.
+- **Limpou os 4:** jato d'água, +500 e uma **estrela-do-mar** (enche um poder vazio).
 - **O tempo acabou:** ela só mergulha. A baleia nunca machuca.
 - A primeira vem 30 s depois do começo do Mundo 2; depois, a cada 60 a 80 s. Não vem junto com uma onda de caranguejos.
 
@@ -232,7 +273,7 @@ Se o prêmio é um especial e o 5º espaço está ligado, o prêmio vira +300 po
 - Uma ilha com um coqueiro de cara brava passa **ao lado** da ilha, devagar.
 - Enquanto está perto e na tela, joga **1 coco a cada 3 s** na peça do Tobé.
 - **Aviso:** uma sombra vermelha cresce na peça 1 s antes do coco cair. O Tobé sai dela sozinho, se tiver uma peça vizinha livre.
-- **Acertou:** −1 coração. A Bolha do siri, o escudo e a estrela-do-mar protegem.
+- **Acertou:** −1 coração. A Bolha do siri e o escudo protegem.
 - **Encaixar o coqueiro na cor certa:** ele vira amigo, dá a **Chuva de cocos** (5º espaço) e entra no álbum.
 - Aparece 15 s depois do começo do Mundo 3 e depois a cada 40 a 55 s.
 
@@ -243,7 +284,7 @@ Se o prêmio é um especial e o 5º espaço está ligado, o prêmio vira +300 po
 - **Como escapar:** andar para o lado e sair da linha.
 - **Se alcança a ilha:** morde e arranca 1 peça. Nunca a do Tobé; o que ficar solto sai à deriva.
 - **Desviou de todas:** +200 pontos.
-- **Defesas:** a Bolha do siri e a estrela-do-mar espantam o tubarão, e a Chuva de cocos também acerta tubarões.
+- **Defesas:** a Bolha do siri espanta o tubarão, e a Chuva de cocos também acerta tubarões.
 - Vem 12 s depois do começo do Mundo 4 e depois a cada 22 a 30 s.
 
 **Um evento por vez:** onda de caranguejos, coqueiro, tubarões e baleia nunca aparecem juntos. O siri pode aparecer junto com eles.
@@ -318,6 +359,7 @@ godot/
 │   ├── hud.gd             interface: corações, pontos, poderes, avisos, menu, fim, toques
 │   ├── sealife.gd         sombras dos animais marinhos e cardumes (corpo ondulando)
 │   ├── weather.gd         nuvens, raios, sopro da corrente, alvos e arco do Pulo
+│   ├── sea_events.gd      desafios do mar: tartaruga, peixes-voadores e sereia
 │   ├── fishjump.gd        animação do peixe pulando na ilha
 │   ├── crab.gd            caranguejos, siri e tubarões (movimento depois da batida e desenho)
 │   ├── whale.gd           baleia da missão (bichinhos nas costas, relógio, jato d'água)
@@ -350,7 +392,8 @@ Quase todos os números ficam em `scripts/g.gd`:
 | `WORLD_TIME` | Duração de cada mundo (80 s) |
 | `CRAB_FIRST`, `CRAB_EVERY`, `CRAB_DRAIN`, `CRAB_STUCK` | Quando vem a primeira onda de caranguejos, o intervalo entre ondas e quanto um caranguejo grudado tira da peça |
 | `SIRI_FIRST`, `SIRI_EVERY`, `SIRI_SPEED` | Quando o siri aparece e a velocidade dele |
-| `STAR_EVERY`, `STAR_BONUS` | De quanto em quanto tempo vem a estrela-do-mar e quanto ela enche as barras |
+| `STAR_EVERY`, `FLOAT_STAR_EVERY`, `FLOAT_STAR_LIFE` | Estrela-do-mar numa ilha e boiando no mar |
+| `VORTEX_*` | Redemoinho: quando vem, alcance, força da puxada e tempo preso |
 | `WHALE_FIRST`, `WHALE_EVERY`, `WHALE_TIME` | Quando a baleia aparece e quanto tempo ela fica |
 | `PALM_FIRST`, `PALM_EVERY`, `PALM_SHOT`, `PALM_WARN`, `PALM_RANGE` | Coqueiro atirador: quando aparece, ritmo dos cocos, tempo de aviso e alcance |
 | `SHARK_FIRST`, `SHARK_EVERY`, `SHARK_WARN`, `SHARK_SPEED` | Onda de tubarões: quando vem, aviso e velocidade |
@@ -368,7 +411,7 @@ Quase todos os números ficam em `scripts/g.gd`:
 **Trocar um desenho por imagem:** coloque um PNG com fundo transparente em `assets/sprites/` com um destes nomes. Ele substitui o desenho na hora (abra o projeto na Godot uma vez para importar):
 
 `tobe`, `gorila`, `hiena`, `mapinguari`, `boitata`, `tesouro`, `comida`, `vida`, `ancora`, `escudo`, `peixe`,
-`poder_ima`, `poder_coracao`, `poder_soco`, `poder_conserto`, `poder_giro`, `poder_bolha`, `poder_estrela`, `poder_cocos`, `caranguejo`, `siri`, `cavalo_marinho`,
+`poder_ima`, `poder_coracao`, `poder_soco`, `poder_conserto`, `poder_bolha`, `poder_estrela`, `poder_cocos`, `caranguejo`, `siri`, `cavalo_marinho`,
 `concha_vieira`, `concha_caramujo`, `concha_buzio`, `concha_mexilhao`, `concha_bolacha`, `sombra_tubarao`, `sombra_baleia`, `sombra_peixe`,
 `sombra_martelo`, `sombra_lula`, `sombra_tartaruga`, `sombra_garoupa`, `sombra_sopro`.
 
@@ -410,6 +453,8 @@ Precisa do Python com `google-genai` e `Pillow`.
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --headless --path . --fixed-fps 20 --quit-after 6000 -- autoplay
 # ...começando direto no Mundo 3 ou 4 (para ver coqueiro e tubarões)
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --headless --path . -- autoplay mundo4
+# modo história com o robô que não morre: joga até o final do coração da Ilha-Mãe e imprime cada evento
+~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --headless --path . -- autoplay historia imortal
 
 # cenas de demonstração (com janela)
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_powers        # magnetismo ligado
@@ -417,19 +462,24 @@ Precisa do Python com `google-genai` e `Pillow`.
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_monsters      # todos os monstros
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_over          # tela de fim
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_options       # painel de opções aberto
-~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_novos         # Redemoinho, ilha rara e peixe arco-íris
+~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_novos         # ilha rara e peixe arco-íris
+~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_redemoinho    # redemoinho puxando a ilha e estrela-do-mar boiando
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_caranguejos   # onda de caranguejos, siri e Bolha
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_missoes       # baleia, desafio e estrela-do-mar
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_pacote4       # coqueiro, tubarões, conchas, Tobé de pirata ("parado" deixa o Tobé quieto)
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_album aberto  # tela do álbum
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_clima mundo3  # nuvens, corrente, chuva e mar da noite ("raios" força raios)
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_pulo          # escolha do Pulo do Tobé (bolinhas brancas)
+~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_desafios      # tartaruga (seta), sereia e peixes-voadores ("roupas" abre a tela de roupas)
+~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_baleia        # baleia piscando e soltando jatinhos
+~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_historia 2    # abertura da história na página 2
+~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --path . -- demo_final vitoria # coração da Ilha-Mãe chegando e a cena de vitória
 # qualquer demo + "foto": salva 3 fotos da tela em user://foto_1.png ... e fecha
 
 # teste: a peça do Tobé afunda e ele deve pular para outra (imprime o resultado)
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --headless --path . -- test_sink
 
-# teste: regras do pacote 1 (Redemoinho, cor → poder, ilha rara, peixe arco-íris)
+# teste: regras do pacote 1 (estrela-do-mar enche poder vazio, cor → poder, ilha rara, peixe arco-íris)
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --headless --path . -- test_pacote1
 
 # teste: regras do pacote 2 (caranguejo cor certa/errada, siri, Bolha)
@@ -443,6 +493,12 @@ Precisa do Python com `google-genai` e `Pillow`.
 
 # teste: Pulo do Tobé (câmera lenta, alvos, pulo para a ilha nova)
 ~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --headless --path . -- test_pulo
+
+# teste: final do modo história (coração chega, encaixa, vitória, continua) e que ele não vem no modo sem história
+~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --headless --path . -- test_final
+
+# teste: tartaruga, sereia, peixes-voadores, vantagens das roupas e tela de roupas
+~/Documentos/games/Godot_v4.3-stable_linux.x86_64 --headless --path . -- test_desafios
 ```
 
 Os modos de teste não gravam recorde nem álbum.
@@ -489,7 +545,6 @@ Em relação ao GDD:
 - **Campanha com fases e chefes:** hoje é só o modo arcade. As 20 fases em JSON e os chefes (Gorila Rei etc.) ainda não foram feitos.
 - **Arte em imagem** dos itens e poderes: hoje são desenhados em código, mas dá para trocar (veja [Arte e som](#arte-e-som)).
 - **Música:** só um tema do Suno; o GDD prevê um por mundo.
-- **Elementos do GDD que faltam:** redemoinhos, ilha dupla, ilha grande e ilha camaleão.
-- **Limite de 50 peças** decidido no GDD: ainda não aplicado.
+- **Elementos do GDD que faltam:** ilha dupla, ilha grande e ilha camaleão.
 - **Ilhas hexagonais** (6 lados): proposta em análise.
 - **Versão de loja:** o APK atual é de teste; falta a chave de release e os ícones do app.

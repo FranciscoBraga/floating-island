@@ -13,6 +13,7 @@ const Crab = preload("res://scripts/crab.gd")
 const Whale = preload("res://scripts/whale.gd")
 const Coco = preload("res://scripts/coco.gd")
 const Weather = preload("res://scripts/weather.gd")
+const SeaEvents = preload("res://scripts/sea_events.gd")
 
 var state := "menu"
 var world: Node2D
@@ -77,7 +78,14 @@ var shark_bit := false       # algum tubarão desta onda arrancou peça
 var coco_cd := 0.0           # Chuva de cocos: tempo até o próximo coco
 var coco_targets: Array = [] # alvos que já têm um coco voando
 var album := {}              # coleção: id -> quantas vezes pegou (fica salvo)
-var outfit := ""             # visual do Tobé em uso (liberado no álbum)
+var look := {}               # roupas em uso: {"cabeca": id, "pescoco": id, "olho": id, "corpo": id}
+var story_mode := false      # true = modo com história (abertura, capítulos e final); false = sem fim
+var heart_t := 0.0           # modo história: espera até o coração da Ilha-Mãe voltar, se passou direto
+var heart_done := false      # o coração já foi encaixado nesta partida
+var calm_t := 0.0            # depois do final, a tempestade passa por um tempo
+var heart_saves := 0         # quantas vezes a Ilha-Mãe foi salva (fica salvo)
+var wardrobe := {}           # roupas ganhas da tartaruga: id -> true (fica salvo)
+var sea_events: Node2D       # tartaruga, peixes-voadores e sereia
 var stats := {"poderes": 0, "peixes": 0, "pulos": 0}   # só para o robô de teste
 var weather: Node2D          # nuvens, raios, sopro da corrente e alvos do pulo
 var shower_t := 40.0         # contagem até a próxima pancada de chuva (mundos 2 e 3)
@@ -106,12 +114,19 @@ func _ready() -> void:
 	world.add_child(sea_life)
 	whale_root = Node2D.new()
 	world.add_child(whale_root)
+	var sea_under := Node2D.new()   # água do redemoinho, embaixo das ilhas
+	world.add_child(sea_under)
 	incoming_root = Node2D.new()
 	world.add_child(incoming_root)
 	island = Island.new()
 	world.add_child(island)
 	crab_root = Node2D.new()
 	world.add_child(crab_root)
+	sea_events = SeaEvents.new()
+	sea_events.main = self
+	world.add_child(sea_events)
+	sea_events.under = sea_under
+	sea_under.draw.connect(func(): sea_events.draw_vortex_on(sea_under))
 	fx_root = Node2D.new()
 	world.add_child(fx_root)
 	weather = Weather.new()
@@ -152,6 +167,7 @@ func _ready() -> void:
 	hud.show_menu()
 	if OS.get_cmdline_user_args().has("autoplay"):
 		autoplay = true
+		story_mode = OS.get_cmdline_user_args().has("historia")
 		start_game()
 	if OS.get_cmdline_user_args().has("demo_monsters"):
 		start_game()
@@ -258,6 +274,230 @@ func _ready() -> void:
 						" vida nova=", island.remaining(Vector2i.ZERO) if island.cells.size() > 0 else 0.0)
 					print("[teste] pulo: ", "OK" if ok else "FALHOU")
 					get_tree().quit()))
+	if OS.get_cmdline_user_args().has("test_desafios"):
+		# tartaruga (roupa + vantagem), sereia (cor certa), peixes-voadores (5 batidas quebram) e roupas
+		look = {}
+		wardrobe = {}
+		start_game()
+		crab_t = 999.0
+		siri_t = 999.0
+		whale_t = 999.0
+		challenge_t = 999.0
+		sea_events.turtle_t = 999.0
+		sea_events.fly_t = 999.0
+		sea_events.mermaid_t = 999.0
+		var ok := hearts == 3
+		# 1) tartaruga encostada na ilha: dá uma roupa e a vantagem do presente
+		sea_events.spawn_turtle(island.cell_to_world(Vector2(1, 0)))
+		sea_events.turtle["state"] = "wait"
+		await get_tree().create_timer(0.3).timeout
+		var got: Array = wardrobe.keys()
+		var slot: String = G.LOOKS[got[0]]["slot"] if got.size() == 1 else ""
+		print("[teste] tartaruga: ganhou=", got, " vestindo=", look, " vidas=", hearts, " estado=", sea_events.turtle.get("state", ""))
+		ok = ok and got.size() == 1 and look.get(slot, "") == got[0] and island.look == look and sea_events.turtle.get("state", "") == "happy"
+		if slot == "cabeca":
+			ok = ok and hearts == 4
+		# 2) sereia: o lado virado para a ilha tem a cor que ela pede
+		await get_tree().create_timer(1.6).timeout
+		sea_events.spawn_mermaid()
+		sea_events.mermaid["pos"] = island.cell_to_world(Vector2(-1, 0))
+		sea_events.mermaid["vel"] = Vector2.ZERO
+		sea_events.mermaid["rot"] = 0.0
+		sea_events.mermaid["edges"] = [0, 1, 2, 3]
+		sea_events.mermaid["want"] = 1
+		var sc0 := score
+		await get_tree().create_timer(0.2).timeout
+		print("[teste] sereia: estado=", sea_events.mermaid.get("state", ""), " pontos +", score - sc0)
+		ok = ok and sea_events.mermaid.get("state", "") == "bye" and score - sc0 >= 300
+		# 3) sereia com a cor errada só mergulha
+		await get_tree().create_timer(2.6).timeout
+		sea_events.spawn_mermaid()
+		sea_events.mermaid["pos"] = island.cell_to_world(Vector2(-1, 0))
+		sea_events.mermaid["vel"] = Vector2.ZERO
+		sea_events.mermaid["rot"] = 0.0
+		sea_events.mermaid["edges"] = [0, 1, 2, 3]
+		sea_events.mermaid["want"] = 3
+		sc0 = score
+		await get_tree().create_timer(0.2).timeout
+		print("[teste] sereia errada: estado=", sea_events.mermaid.get("state", ""), " pontos +", score - sc0)
+		ok = ok and sea_events.mermaid.get("state", "") == "dive" and score == sc0
+		await get_tree().create_timer(1.5).timeout
+		# 4) peixes-voadores: 5 batidas quebram uma peça (nunca a do Tobé)
+		for c in [Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, 1)]:
+			island.add_cell(c, 0, G.random_edges())
+		island.recompute_pivot()
+		island.tobe.stun = 99.0
+		var n0: int = island.cells.size()
+		var tc: Vector2i = island.tobe.cell()
+		sea_events.fish_wave = true
+		sea_events.fish_hits = 0
+		sea_events.fish_any_hit = false
+		for k in G.FLYFISH_BREAK:
+			sea_events.fish.append({"x": 0.0, "dir": 1.0, "state": "fly", "st": 0.0, "pos": island.cell_to_world(Vector2(2, 0)), "vel": Vector2(0, G.FLYFISH_SPEED)})
+		sc0 = score
+		await get_tree().create_timer(1.0).timeout
+		print("[teste] peixes-voadores: peças ", n0, " -> ", island.cells.size(), " Tobé na peça=", island.cells.has(tc), " onda=", sea_events.fish_wave, " prêmio=", score - sc0)
+		ok = ok and island.cells.size() < n0 and island.cells.has(tc) and not sea_events.fish_wave and score == sc0
+		# 5) onda sem nenhuma batida: prêmio
+		sea_events.fish_wave = true
+		sea_events.fish_any_hit = false
+		sc0 = score
+		await get_tree().create_timer(0.2).timeout
+		print("[teste] desviou de todos: +", score - sc0)
+		ok = ok and score - sc0 == G.FLYFISH_POINTS
+		# 5b) redemoinho: puxa a ilha; no meio, prende 5 s sem controle e depois solta
+		island.tobe.stun = 0.0
+		var p0: Vector2 = island.position
+		sea_events.spawn_vortex(island.position + Vector2(3.0 * G.TILE, 0))
+		await get_tree().create_timer(0.5).timeout
+		var pulled: bool = island.position.x > p0.x + 10.0
+		sea_events.vortex["pos"] = island.position + Vector2(10, 0)
+		await get_tree().create_timer(0.2).timeout
+		var caught: bool = sea_events.lock > 0.0 and sea_events.vortex.get("state", "") == "caught"
+		var rot0: float = island.rotation
+		spin_press(1)
+		var blocked: bool = island.spin_dir == 0
+		await get_tree().create_timer(1.0).timeout
+		var spun: bool = absf(island.rotation - rot0) > 1.0
+		sea_events.lock = 0.05
+		await get_tree().create_timer(1.5).timeout
+		var freed: bool = sea_events.lock <= 0.0 and not island.is_spinning() and is_equal_approx(fmod(absf(island.rotation), G.SPIN_STEP), 0.0)
+		print("[teste] redemoinho: puxou=", pulled, " preso=", caught, " sem controle=", blocked, " girou=", spun, " soltou e parou no passo=", freed, " estado=", state)
+		ok = ok and pulled and caught and blocked and spun and freed and state == "play"
+		await get_tree().create_timer(1.0).timeout
+		# 5c) redemoinho que acaba sem pegar: pontos
+		sc0 = score
+		sea_events.spawn_vortex(island.position + Vector2(20.0 * G.TILE, 0))
+		sea_events.vortex["t"] = G.VORTEX_LIFE - 0.1
+		await get_tree().create_timer(0.3).timeout
+		print("[teste] escapou do redemoinho: +", score - sc0)
+		ok = ok and score - sc0 >= G.VORTEX_POINTS
+		await get_tree().create_timer(1.3).timeout
+		# 5d) estrela boiando: encostou, enche um poder vazio
+		for id in G.POWERS:
+			power_charge[id] = 0.0
+		sea_events.spawn_star(island.cell_to_world(Vector2(1, 0)) + Vector2(0, 0))
+		await get_tree().create_timer(0.3).timeout
+		var sfull := G.POWERS.filter(func(id): return power_charge[id] >= 1.0).size()
+		print("[teste] estrela boiando: cheios=", sfull, " sobrou=", sea_events.stars.size())
+		ok = ok and sfull == 1 and sea_events.stars.is_empty()
+		# 6) vantagens das roupas
+		look = {"pescoco": "colar_perolas", "olho": "oculos"}
+		ok = ok and is_equal_approx(power_gain(0.1), 0.1 * G.NECK_POWER) and is_equal_approx(world_life(), float(G.WORLDS[world_idx]["life"]) * G.EYE_LIFE)
+		# 7) tela de roupas no meio do jogo: pausa, veste, volta
+		wardrobe["cartola"] = true
+		open_dress()
+		var paused_ok: bool = get_tree().paused and hud.dress_open
+		toggle_look("cartola")
+		var hat_ok: bool = wearing("cartola")
+		close_dress()
+		print("[teste] roupas: pausou=", paused_ok, " cartola=", hat_ok, " voltou=", not get_tree().paused, " look=", look)
+		ok = ok and paused_ok and hat_ok and not get_tree().paused and not hud.dress_open and wearing("cartola")
+		print("[teste] desafios: ", "OK" if ok else "FALHOU")
+		get_tree().quit()
+	if OS.get_cmdline_user_args().has("demo_desafios"):
+		# tartaruga longe (seta na borda), sereia chegando e peixes-voadores (-- demo_desafios foto)
+		start_game()
+		_apply_world(1, false)
+		crab_t = 999.0
+		whale_t = 999.0
+		siri_t = 999.0
+		current_t = 999.0
+		look = {"cabeca": "marinheiro", "pescoco": "colar_conchas", "olho": "oculos"}
+		island.look = look
+		for c in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1)]:
+			island.add_cell(c, randi() % 4, G.random_edges())
+		island.recompute_pivot()
+		island.tobe.stun = 99.0
+		sea_events.spawn_turtle(island.position + Vector2(1100, -120))
+		sea_events.spawn_mermaid()
+		sea_events.mermaid["pos"] = island.position + Vector2(-300, -150)
+		sea_events.mermaid["vel"] = Vector2(8, 2)
+		get_tree().create_timer(0.8).timeout.connect(sea_events.launch_fish)
+		if OS.get_cmdline_user_args().has("roupas"):
+			for id in G.LOOKS:
+				if G.LOOKS[id]["from"] == "tartaruga":
+					wardrobe[id] = true
+			get_tree().create_timer(1.0).timeout.connect(open_dress)
+	if OS.get_cmdline_user_args().has("demo_historia"):
+		# tela da história, numa página (-- demo_historia 2)
+		hud.story_open = true
+		for k in 3:
+			if OS.get_cmdline_user_args().has(str(k + 1)):
+				hud.story_page = k
+	if OS.get_cmdline_user_args().has("test_final") or OS.get_cmdline_user_args().has("demo_final"):
+		# modo história no Mundo 4: o coração da Ilha-Mãe chega, encaixa e mostra a vitória
+		var demo := OS.get_cmdline_user_args().has("demo_final")
+		var ok := true
+		if not demo:
+			# sem história: o coração nunca vem
+			story_mode = false
+			start_game()
+			_apply_world(3, false)
+			world_t = G.HEART_AFTER + 5.0
+			shark_t = 999.0
+			await get_tree().create_timer(0.3).timeout
+			print("[teste] sem história: coração=", _heart_present())
+			ok = ok and not _heart_present()
+		story_mode = true
+		start_game()
+		_apply_world(3, false)
+		world_t = G.HEART_AFTER - (2.0 if demo else 0.1)
+		shark_t = 999.0
+		crab_t = 999.0
+		whale_t = 999.0
+		palm_t = 999.0
+		sea_events.turtle_t = 999.0
+		sea_events.fly_t = 999.0
+		sea_events.mermaid_t = 999.0
+		island.tobe.stun = 99.0
+		if demo:
+			for c in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1)]:
+				island.add_cell(c, randi() % 4, G.random_edges())
+			island.recompute_pivot()
+			if OS.get_cmdline_user_args().has("vitoria"):
+				get_tree().create_timer(2.6).timeout.connect(func():
+					for inc in incoming_root.get_children():
+						if inc.heart:
+							inc.position = island.cell_to_world(Vector2(0, -1)))
+			return
+		await get_tree().create_timer(0.4).timeout
+		var heart_inc = null
+		for inc in incoming_root.get_children():
+			if inc.heart:
+				heart_inc = inc
+		print("[teste] com história: coração chegou=", heart_inc != null)
+		ok = ok and heart_inc != null
+		if heart_inc != null:
+			var sc0 := score
+			heart_inc.position = island.cell_to_world(Vector2(1, 0))
+			await get_tree().create_timer(0.3).timeout
+			var cell_ok: bool = island.cells.has(Vector2i(1, 0)) and island.cells[Vector2i(1, 0)].get("heart", false)
+			print("[teste] encaixou: vitória=", hud.victory_open, " pausado=", get_tree().paused, " peça coração=", cell_ok, " pontos +", score - sc0, " vidas=", hearts)
+			ok = ok and heart_done and hud.victory_open and get_tree().paused and cell_ok and score - sc0 >= G.HEART_POINTS and hearts == G.MAX_HEARTS
+			close_victory(true)
+			await get_tree().create_timer(1.0).timeout
+			print("[teste] continuou: estado=", state, " pausado=", get_tree().paused, " outro coração=", _heart_present(), " calmaria=", calm_t > 0.0)
+			ok = ok and state == "play" and not get_tree().paused and not _heart_present() and calm_t > 0.0
+		print("[teste] final: ", "OK" if ok else "FALHOU")
+		get_tree().quit()
+	if OS.get_cmdline_user_args().has("demo_redemoinho"):
+		# redemoinho puxando a ilha e uma estrela-do-mar boiando (-- demo_redemoinho foto)
+		start_game()
+		_apply_world(1, false)
+		crab_t = 999.0
+		whale_t = 999.0
+		current_t = 999.0
+		for c in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1)]:
+			island.add_cell(c, randi() % 4, G.random_edges())
+		island.recompute_pivot()
+		sea_events.spawn_vortex(island.position + Vector2(-4.2 * G.TILE, 0))
+		sea_events.spawn_star(island.position + Vector2(3.2 * G.TILE, -1.5 * G.TILE))
+	if OS.get_cmdline_user_args().has("demo_baleia"):
+		start_game()
+		_apply_world(1, false)
+		crab_t = 999.0
+		whale_t = 0.5
 	if OS.get_cmdline_user_args().has("demo_over"):
 		start_game()
 		score = 4200
@@ -268,18 +508,15 @@ func _ready() -> void:
 		start_game()
 		await get_tree().process_frame
 		var ok := true
-		# 1) Redemoinho: tocar na ilha que chega gira as cores 90° no sentido horário
-		give_special("giro", island.position, "")
-		activate_special()
-		var inc := Incoming.new()
-		inc.edges = [0, 1, 2, 3]
-		inc.position = island.position + Vector2(300, 0)
-		incoming_root.add_child(inc)
-		var sp: Vector2 = get_viewport().get_canvas_transform() * inc.position
-		var tapped := tap_incoming(sp)
-		print("[teste] giro: tocou=", tapped, " cores=", inc.edges)
-		ok = ok and tapped and inc.edges == [3, 0, 1, 2]
-		inc.queue_free()
+		# 1) estrela-do-mar: enche por completo um poder que está vazio
+		power_charge = {"ima": 0.5, "coracao": 0.0, "soco": 0.7, "conserto": 0.9}
+		give_star(island.position, "")
+		print("[teste] estrela: barras=", power_charge)
+		ok = ok and power_charge["coracao"] == 1.0 and power_charge["ima"] == 0.5
+		# sem nenhum vazio: enche o mais baixo
+		power_charge = {"ima": 0.5, "coracao": 1.0, "soco": 0.2, "conserto": 0.9}
+		give_star(island.position, "")
+		ok = ok and power_charge["soco"] == 1.0 and power_charge["ima"] == 0.5
 		# 2) cor encaixada enche só a barra do poder dela
 		for id in G.POWERS:
 			power_charge[id] = 0.0
@@ -304,8 +541,6 @@ func _ready() -> void:
 		island.add_cell(Vector2i(1, 0), 2, [2, 2, 2, 2], G.MONO_LIFE)
 		island.items[Vector2i(1, 0)] = "peixe_raro"
 		power_charge = {"ima": 0.36, "coracao": 1.0, "soco": 0.6, "conserto": 0.12}
-		give_special("giro", island.position, "")
-		activate_special()
 		var W: Dictionary = G.WORLDS[0]
 		for k in 3:
 			_spawn_one(W, k, "", 0.6)
@@ -449,22 +684,17 @@ func _ready() -> void:
 		for i in 4:
 			w.position += target - w.spot_world(i)
 			_update_whale(0.0)
-		print("[teste] baleia: cor errada ignorada=", wrong_ok, " limpos=", w.cleaned(), " estado=", w.state, " especial=", special)
-		ok = ok and wrong_ok and w.cleaned() == 4 and w.state == "jet" and special == "estrela"
-		# 4) estrela-do-mar: peças com o dobro do tempo, +1/4 nas barras, monstro que encosta voa
-		power_charge["ima"] = 0.0
-		var before: float = island.remaining(Vector2i.ZERO)
-		var m := Actor.new()
-		m.kind = "gorila"
-		m.cpos = island.tobe.cpos
-		m.speed = 0.0
-		island.monsters.append(m)
-		var hearts_before := hearts
-		activate_special()
-		var after: float = island.remaining(Vector2i.ZERO)
-		_update_monsters(0.016)
-		print("[teste] estrela: vida ", before, " -> ", after, " ímã=", power_charge["ima"], " monstros=", island.monsters.size(), " corações=", hearts)
-		ok = ok and absf(after - before * 2.0) < 0.1 and is_equal_approx(power_charge["ima"], G.STAR_BONUS) and island.monsters.is_empty() and hearts == hearts_before
+		var fulls := G.POWERS.filter(func(id): return power_charge[id] >= 1.0).size()
+		print("[teste] baleia: cor errada ignorada=", wrong_ok, " limpos=", w.cleaned(), " estado=", w.state, " poderes cheios=", fulls)
+		ok = ok and wrong_ok and w.cleaned() == 4 and w.state == "jet" and fulls >= 1 and special == ""
+		# 4) estrela-do-mar pega na ilha: enche um poder vazio na hora (não vai para o 5º espaço)
+		for id in G.POWERS:
+			power_charge[id] = 0.0
+		island.items[island.tobe.cell()] = "esp_estrela"
+		_collect(island.tobe.cell())
+		var full4 := G.POWERS.filter(func(id): return power_charge[id] >= 1.0).size()
+		print("[teste] estrela pega: cheios=", full4, " especial=", special)
+		ok = ok and full4 == 1 and special == ""
 		# 5) estrela pendente vem na próxima ilha
 		star_pending = true
 		_spawn_one(G.WORLDS[0], 0, "", 1.0)
@@ -487,8 +717,6 @@ func _ready() -> void:
 				if whale != null:
 					whale.spots[0]["clean"] = true
 					whale.spots[3]["clean"] = true
-				give_special("estrela", island.position, "")
-				activate_special()
 				await get_tree().create_timer(3.4).timeout
 				get_viewport().get_texture().get_image().save_png("user://missoes.png")
 				if whale != null:
@@ -577,8 +805,8 @@ func _ready() -> void:
 		for k in G.SHELLS:
 			island.items[tc] = k
 			_collect(tc)
-		print("[teste] conchas: página=", page_done(G.ALBUM[0]), " visual=", outfit, " liberado=", outfit_unlocked("coroa"))
-		ok = ok and page_done(G.ALBUM[0]) and outfit == "coroa" and outfit_unlocked("coroa") and not outfit_unlocked("pirata")
+		print("[teste] conchas: página=", page_done(G.ALBUM[0]), " visual=", look, " liberado=", outfit_unlocked("coroa"))
+		ok = ok and page_done(G.ALBUM[0]) and wearing("coroa") and outfit_unlocked("coroa") and not outfit_unlocked("pirata")
 		print("[teste] pacote 4: ", "OK" if ok else "FALHOU")
 		get_tree().quit()
 	if OS.get_cmdline_user_args().has("demo_pacote4"):
@@ -586,7 +814,7 @@ func _ready() -> void:
 		album = {}
 		start_game()
 		_apply_world(3, false)
-		island.outfit = "pirata"
+		island.look = {"cabeca": "pirata"}
 		island.tobe.stun = 99.0 if OS.get_cmdline_user_args().has("parado") else 0.0
 		island.add_cell(Vector2i(1, 0), 1, [1, 1, 2, 0])
 		island.add_cell(Vector2i(-1, 0), 2, [3, 2, 2, 0])
@@ -627,8 +855,8 @@ func _ready() -> void:
 		# álbum aberto no menu, com uma página completa e o Tobé de coroa
 		album = {"concha_vieira": 3, "concha_caramujo": 1, "concha_buzio": 2, "concha_mexilhao": 1, "concha_bolacha": 1,
 			"peixe_raro": 2, "esp_estrela": 1, "amigo_siri": 1}
-		outfit = "coroa"
-		island.outfit = outfit
+		look = {"cabeca": "coroa"}
+		island.look = look
 		hud.album_open = OS.get_cmdline_user_args().has("aberto")
 		if OS.get_cmdline_user_args().has("shot"):
 			get_tree().create_timer(1.0).timeout.connect(func():
@@ -660,6 +888,10 @@ func _bot(delta: float) -> void:
 			" poderes=", stats["poderes"], " peixes=", stats["peixes"], " pulos=", stats["pulos"])
 		start_game()
 		return
+	if OS.get_cmdline_user_args().has("imortal"):
+		hearts = G.MAX_HEARTS  # robô de teste que não morre (para ver o jogo inteiro)
+		for c in island.cells:
+			island.cells[c]["born"] = max(float(island.cells[c]["born"]), game_time - 30.0)
 	if bot_t > 0.0:
 		return
 	bot_t = 0.35
@@ -671,7 +903,7 @@ func _bot(delta: float) -> void:
 	if special != "" and special_left <= 0.0 and randf() < 0.3:
 		activate_special()
 	# gira para casar a cor da ilha mais próxima, se não casar
-	if island.preview.size() > 0 and not island.preview["ok"] and not island.is_spinning():
+	if island.preview.size() > 0 and not island.preview["ok"] and not island.is_spinning() and sea_events.lock <= 0.0:
 		island.tap_rotate(1 if randf() < 0.5 else -1)
 
 
@@ -682,7 +914,7 @@ func start_game() -> void:
 	score = 0
 	combo = 0
 	best_combo = 0
-	hearts = 3
+	hearts = 3 + (1 if look.get("cabeca", "") != "" else 0)  # chapéu: +1 vida
 	max_size = 1
 	game_time = 0.0
 	world_t = 0.0
@@ -721,7 +953,16 @@ func start_game() -> void:
 	_apply_world(0, false)
 	sfx.play("start")
 	hud.show_play()
-	hud.banner("Mundo 1 · Mar Calmo", "Gire até as bordas da mesma cor se encostarem")
+	heart_t = 0.0
+	heart_done = false
+	calm_t = 0.0
+	if story_mode:
+		hud.banner("Mundo 1 · Mar Calmo", G.CHAPTERS[0])
+		get_tree().create_timer(3.4, false).timeout.connect(func():
+			if state == "play" and world_idx == 0:
+				hud.banner("Junte os pedaços", "Gire até as bordas da mesma cor se encostarem"))
+	else:
+		hud.banner("Mundo 1 · Mar Calmo", "Gire até as bordas da mesma cor se encostarem")
 	# robô de teste começando direto num mundo mais adiante (ex.: -- autoplay mundo4)
 	for i in range(1, G.WORLDS.size()):
 		if autoplay and OS.get_cmdline_user_args().has("mundo%d" % (i + 1)):
@@ -746,6 +987,9 @@ func game_over(reason: String) -> void:
 
 
 func toggle_pause() -> void:
+	if hud.dress_open:
+		close_dress()
+		return
 	if hud.album_open:
 		hud.album_open = false
 		return
@@ -837,7 +1081,14 @@ func _apply_world(i: int, announce: bool) -> void:
 			shark_t = G.SHARK_FIRST
 		var tips := ["", "Correntes e caranguejos! Vire para eles a borda da cor deles.",
 			"Coqueiros atiram cocos! Encaixe um na cor certa para virar amigo.", "Tempestade e tubarões! Saia da linha vermelha."]
-		hud.banner("Mundo %d · %s" % [i + 1, W["name"]], tips[i])
+		if not story_mode:
+			hud.banner("Mundo %d · %s" % [i + 1, W["name"]], tips[i])
+			return
+		hud.banner("Mundo %d · %s" % [i + 1, W["name"]], G.CHAPTERS[i])
+		var tip: String = tips[i]
+		get_tree().create_timer(3.4, false).timeout.connect(func():
+			if state == "play" and world_idx == i:
+				hud.banner("Cuidado!", tip))
 
 
 # ---------- laço principal ----------
@@ -857,6 +1108,8 @@ func _process(delta: float) -> void:
 	var W: Dictionary = G.WORLDS[world_idx]
 	night = move_toward(night, W["night"], delta * 0.4)
 	var rain_want := 1.0 if W["storm"] else (0.75 if shower_left > 0.0 else 0.0)
+	if calm_t > 0.0:
+		rain_want = 0.0  # a tempestade passou (final do modo história)
 	rain = move_toward(rain, rain_want if state == "play" else 0.0, delta * 0.4)
 	sea_mat.set_shader_parameter("night", night)
 	sea_mat.set_shader_parameter("rain", rain)
@@ -875,7 +1128,7 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause"):
 		toggle_pause()
-	elif hud.options_open or hud.album_open:
+	elif hud.options_open or hud.album_open or hud.dress_open or hud.story_open or hud.victory_open:
 		pass
 	elif state != "play" and event.is_action_pressed("confirm"):
 		start_game()
@@ -898,7 +1151,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## Começa a girar (-1 anti-horário, 1 horário). Segurar acelera o giro.
 func spin_press(dir: int) -> void:
-	if state != "play" or get_tree().paused:
+	if state != "play" or get_tree().paused or sea_events.lock > 0.0:
 		return
 	island.spin_press(dir)
 	sfx.play("click", 0.85 + randf() * 0.1, -10.0)
@@ -959,6 +1212,10 @@ func _play(delta: float) -> void:
 	_update_crabs(delta)
 	_update_siri(delta)
 	_update_whale(delta)
+	_update_heart(delta)
+	sea_events.update(delta)
+	if state != "play":
+		return
 	_update_star(delta)
 	_update_challenge(delta)
 	_update_palms(delta)
@@ -1002,7 +1259,13 @@ func _update_current(delta: float, W: Dictionary) -> void:
 
 ## Vida de uma peça que gruda agora (cada mundo afunda mais rápido).
 func world_life() -> float:
-	return float(G.WORLDS[world_idx]["life"])
+	var l := float(G.WORLDS[world_idx]["life"])
+	return l * G.EYE_LIFE if look.get("olho", "") != "" else l  # óculos/tapa-olho: peças duram mais
+
+
+## Colar: os poderes enchem mais rápido.
+func power_gain(v: float) -> float:
+	return v * G.NECK_POWER if look.get("pescoco", "") != "" else v
 
 
 # ---------- clima: chuva, raios ----------
@@ -1324,10 +1587,11 @@ func _collect(c: Vector2i) -> void:
 	var wp: Vector2 = island.cell_to_world(Vector2(c))
 	sfx.play("item")
 	burst(wp, Color("fff3a8"), 16, 220.0, 0.6)
+	if kind == "esp_estrela":
+		give_star(wp, "")
+		return
 	if kind.begins_with("esp_"):
 		give_special(kind.substr(4), wp, "")
-		if kind == "esp_estrela":
-			album_add("esp_estrela")
 		return
 	if kind.begins_with("concha_"):
 		score += G.SHELL_POINTS
@@ -1432,9 +1696,6 @@ func _update_monsters(delta: float) -> void:
 					m.dash_cd = 1.3
 					m.pause_t = 0.6
 		island.step_actor(m, delta, spd)
-		if star_on() and (m.cpos - t.cpos).length() < 0.6:
-			_punch(m)  # estrela-do-mar: o monstro que encosta no Tobé voa para o mar
-			continue
 		if t.invuln <= 0.0 and power_left["soco"] <= 0.0 and (m.cpos - t.cpos).length() < 0.5:
 			_hurt()
 			if state != "play":
@@ -1529,8 +1790,6 @@ func _spawn_one(W: Dictionary, edge: int, force: String, spread: float) -> void:
 			inc.kind = "tesouro"
 		elif orb or randf() < 0.4:
 			inc.kind = G.POWERS.pick_random()  # orbe de poder
-		elif game_time > 30.0 and randf() < G.SPECIAL_ITEM_CHANCE:
-			inc.kind = "esp_giro"  # orbe do poder especial (a Bolha só vem do siri)
 		else:
 			inc.kind = G.pick_weighted(G.ITEMS, G.ITEM_WEIGHTS)
 	incoming_root.add_child(inc)
@@ -1605,23 +1864,27 @@ func _attach(inc, slot: Vector2i, elem: int) -> void:
 	if inc.wild:
 		for id in G.POWERS:
 			if power_left[id] <= 0.0:
-				power_charge[id] = min(1.0, power_charge[id] + G.POWER_PER_ATTACH)
+				power_charge[id] = min(1.0, power_charge[id] + power_gain(G.POWER_PER_ATTACH))
 	else:
 		# a cor encaixada enche a barra do poder dela
 		var pid: String = G.ELEM_POWER[elem]
 		if power_left[pid] <= 0.0:
 			var was: float = power_charge[pid]
-			power_charge[pid] = min(1.0, was + G.POWER_PER_COLOR * (2.0 if inc.mono else 1.0))
+			power_charge[pid] = min(1.0, was + power_gain(G.POWER_PER_COLOR) * (2.0 if inc.mono else 1.0))
 			if was < 1.0 and power_charge[pid] >= 1.0:
 				popup(wp + Vector2(0, -44), G.POWER_INFO[pid]["name"] + " pronto!", G.POWER_INFO[pid]["color"].lightened(0.3))
 	if inc.mono:
 		popup(wp + Vector2(0, 40), "Ilha rara! Dura 4 min", Color("fff3c4"))
+	if inc.heart:
+		island.cells[slot]["heart"] = true
+		island.cells[slot]["life"] = G.MONO_LIFE
+		_heart_found(wp)
 	challenge_event("combo", combo)
 	if not inc.wild:
 		challenge_event("cor", 1, elem)
 	if combo >= G.SPECIAL_COMBO and not special_gift:
 		special_gift = true
-		give_special("giro", wp, "Combo %d! " % combo)
+		give_star(wp, "Combo %d! " % combo)
 	var mult := combo_mult()
 	var pts := 100 * mult + (300 if inc.wild else 0)
 	score += pts
@@ -1715,6 +1978,55 @@ func give_special(id: String, wp: Vector2, prefix: String) -> bool:
 	return true
 
 
+## Redemoinho: preso no meio, a ilha gira sozinha e o jogador perde o controle (não afunda).
+func vortex_caught() -> void:
+	island.spin_release(-1)
+	island.spin_release(1)
+	island.settling = false
+	island.spin_dir = 0
+	island.move_vel = 0.0
+	island.ang_vel = 3.2
+	island.tobe.stun = G.VORTEX_LOCK
+	island.tobe.scare_t = G.VORTEX_LOCK
+	hud.spin_touches.clear()
+	shake = 8.0
+	popup(island.position + Vector2(0, -120), "Preso no redemoinho! 5 s", Color("cfe8ff"))
+	sfx.play("whoosh", 0.4)
+
+
+func vortex_release() -> void:
+	island.settle_k = roundi(island.rotation / G.SPIN_STEP) + 1
+	island.spin_cap = G.SPIN_MAX
+	island.settling = true
+	popup(island.position + Vector2(0, -120), "Soltou!", Color("cfe8ff"))
+	sfx.play("wave", 1.1)
+
+
+func vortex_escaped() -> void:
+	score += G.VORTEX_POINTS
+	popup(island.position + Vector2(0, -120), "Escapou do redemoinho! +%d" % G.VORTEX_POINTS, Color("cfe8ff"))
+	sfx.play("gold", 1.0)
+	challenge_event("redemoinho")
+
+
+## Estrela-do-mar (prêmio): enche por completo um poder vazio; se nenhum estiver vazio, o mais baixo.
+func give_star(wp: Vector2, prefix: String) -> void:
+	var free: Array = G.POWERS.filter(func(id): return power_left[id] <= 0.0 and power_charge[id] < 1.0)
+	album_add("esp_estrela")
+	if free.is_empty():
+		score += 300
+		popup(wp + Vector2(0, -60), prefix + "Estrela-do-mar! +300", Color("ffc9a0"))
+		sfx.play("gold", 1.2)
+		return
+	var empty: Array = free.filter(func(id): return power_charge[id] <= 0.0)
+	var pick: String = empty.pick_random() if not empty.is_empty() else free.reduce(func(a, b): return a if power_charge[a] <= power_charge[b] else b)
+	power_charge[pick] = 1.0
+	popup(wp + Vector2(0, -60), prefix + "Estrela-do-mar! " + G.POWER_INFO[pick]["name"] + " cheio!", Color("ffc9a0"))
+	sfx.play("gold", 1.2)
+	burst(wp, Color("ff9f6b"), 20, 260.0, 0.6)
+	island.rings.append({"pos": island.tobe.cpos, "color": G.POWER_INFO[pick]["color"], "t": 0.0})
+
+
 func activate_special() -> void:
 	if state != "play" or get_tree().paused or special == "" or special_left > 0.0:
 		return
@@ -1726,35 +2038,6 @@ func activate_special() -> void:
 	burst(wp, info["color"], 26, 320.0, 0.7)
 	island.rings.append({"pos": island.tobe.cpos, "color": info["color"], "t": 0.0})
 	hud.banner(info["name"] + "!", info["tip"])
-	if special == "estrela":
-		# peças atuais com o dobro do tempo que ainda tinham e +1/4 em todas as barras
-		for c in island.cells:
-			island.cells[c]["born"] += max(0.0, island.remaining(c))
-		for id in G.POWERS:
-			if power_left[id] <= 0.0:
-				power_charge[id] = min(1.0, power_charge[id] + G.STAR_BONUS)
-
-
-## Redemoinho ligado: tocar numa ilha que está chegando gira ela 90°.
-func tap_incoming(screen_pos: Vector2) -> bool:
-	if state != "play" or special != "giro" or special_left <= 0.0:
-		return false
-	var wp: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * screen_pos
-	var best = null
-	var bd := G.TILE * 0.95
-	for inc in incoming_root.get_children():
-		if inc.drifting or inc.is_queued_for_deletion() or inc.wild or inc.mono:
-			continue
-		var d: float = inc.position.distance_to(wp)
-		if d < bd:
-			bd = d
-			best = inc
-	if best == null:
-		return false
-	best.rotate_cw()
-	sfx.play("click", 1.6, -4.0)
-	burst(best.position, G.SPECIAL_INFO["giro"]["color"], 8, 160.0, 0.35)
-	return true
 
 
 func _update_powers(delta: float) -> void:
@@ -1763,13 +2046,10 @@ func _update_powers(delta: float) -> void:
 		if special_left <= 0.0:
 			special = ""
 	island.bubble = special == "bolha" and special_left > 0.0
-	var hot := special == "giro" and special_left > 0.0
-	for inc in incoming_root.get_children():
-		inc.hot = hot and not inc.drifting and not inc.wild and not inc.mono
 	for id in G.POWERS:
 		power_left[id] = max(0.0, power_left[id] - delta)
 	island.powers_on = {"ima": power_left["ima"] > 0.0, "soco": power_left["soco"] > 0.0,
-		"conserto": power_left["conserto"] > 0.0, "estrela": star_on()}
+		"conserto": power_left["conserto"] > 0.0}
 
 
 func _punch(m) -> void:
@@ -1898,7 +2178,7 @@ func _crab_hit(cr, cell: Vector2i, dir: Vector2i) -> void:
 	elif island.bubble:
 		cr.fling(away)
 		pop_bubble(wp)
-	elif power_left["soco"] > 0.0 or star_on():
+	elif power_left["soco"] > 0.0:
 		cr.fling(away)
 		popup(wp, "Soco!", Color("ffb347"))
 		sfx.play("bump", 1.5)
@@ -1985,6 +2265,8 @@ func _siri_hit(cr, cell: Vector2i, dir: Vector2i) -> void:
 # ---------- missões (Pacote 3) ----------
 
 func _reset_missions() -> void:
+	if sea_events != null:
+		sea_events.reset()
 	if whale != null and is_instance_valid(whale):
 		whale.queue_free()
 	whale = null
@@ -2000,10 +2282,6 @@ func _reset_missions() -> void:
 	shark_bit = false
 	coco_cd = 0.0
 	coco_targets.clear()
-
-
-func star_on() -> bool:
-	return special == "estrela" and special_left > 0.0
 
 
 func _update_star(delta: float) -> void:
@@ -2081,14 +2359,8 @@ func _whale_reward() -> void:
 	score += 500
 	sfx.play("gold", 0.9)
 	burst(whale.global_position, Color(0.85, 0.97, 1.0), 30, 320.0, 0.9)
-	# prêmio: estrela-do-mar no 5º espaço; se ele estiver ocupado, todas as barras cheias
-	if special == "" and give_special("estrela", wp, "A baleia agradece! "):
-		pass
-	else:
-		for id in G.POWERS:
-			power_charge[id] = 1.0
-		popup(wp + Vector2(0, -60), "Todos os poderes cheios!", Color("cfe8ff"))
-	hud.banner("Baleia limpinha!", "+500 e um presente")
+	give_star(wp, "A baleia agradece! ")
+	hud.banner("Baleia limpinha!", "+500 e uma estrela-do-mar")
 	album_add("amigo_baleia")
 
 
@@ -2135,7 +2407,9 @@ func _check_challenge() -> void:
 	var pid := challenge_prize()
 	var wp: Vector2 = island.cell_to_world(island.tobe.cpos)
 	var pname: String = G.power_info(pid)["name"]
-	if G.POWER_INFO.has(pid):
+	if pid == "estrela":
+		give_star(wp, "")
+	elif G.POWER_INFO.has(pid):
 		power_charge[pid] = 1.0
 		popup(wp + Vector2(0, -60), pname + " pronto!", G.POWER_INFO[pid]["color"].lightened(0.3))
 	elif not give_special(pid, wp, ""):
@@ -2168,7 +2442,8 @@ func challenge_prize() -> String:
 
 ## Só um evento grande por vez (onda de caranguejos, tubarões, coqueiro ou baleia); o siri não conta.
 func _event_busy() -> bool:
-	return _crab_wave_active() or _shark_wave_active() or _palm_present() or (whale != null and is_instance_valid(whale))
+	return _crab_wave_active() or _shark_wave_active() or _palm_present() or (whale != null and is_instance_valid(whale)) \
+		or (sea_events != null and sea_events.busy()) or _heart_present()
 
 
 func _palm_present() -> bool:
@@ -2258,9 +2533,7 @@ func _coco_land(m: Dictionary) -> void:
 	var t = island.tobe
 	if (t.cpos - Vector2(c)).length() > 0.6:
 		return
-	if star_on():
-		popup(wp + Vector2(0, -40), "A estrela protegeu!", Color("ffd0a0"))
-	elif island.bubble:
+	if island.bubble:
 		pop_bubble(wp)
 	elif t.invuln <= 0.0:
 		popup(wp + Vector2(0, -60), "Coco!", Color("e0b080"))
@@ -2406,10 +2679,6 @@ func _shark_hit(cr, cell: Vector2i) -> void:
 	var away := Vector2(signf(cr.position.x - island.position.x), 0.0)
 	if away == Vector2.ZERO:
 		away = Vector2.RIGHT
-	if star_on():
-		cr.flee(away + cr.vel.normalized() * 0.3)
-		popup(wp, "A estrela assustou o tubarão!", Color("ffd0a0"))
-		return
 	if island.bubble:
 		cr.flee(away + cr.vel.normalized() * 0.3)
 		pop_bubble(wp)
@@ -2481,16 +2750,216 @@ func album_total() -> Vector2i:
 
 
 func outfit_unlocked(id: String) -> bool:
+	if wardrobe.has(id):
+		return true
 	for page in G.ALBUM:
 		if page["outfit"] == id:
 			return page_done(page)
 	return false
 
 
+func wearing(id: String) -> bool:
+	return look.get(G.LOOKS[id]["slot"], "") == id
+
+
+## Veste (ou tira, se já estiver usando) uma roupa no lugar dela.
 func set_outfit(id: String) -> void:
-	outfit = id
-	island.outfit = id
+	var slot: String = G.LOOKS[id]["slot"]
+	look[slot] = "" if look.get(slot, "") == id else id
+	island.look = look
 	_save()
+
+
+func toggle_look(id: String) -> void:
+	if outfit_unlocked(id):
+		set_outfit(id)
+		sfx.play("click", 1.3)
+
+
+# ---------- prêmios dos desafios do mar ----------
+
+## A tartaruga entrega uma roupa nova (ou pontos, se já tiver todas) e a vantagem do presente.
+func turtle_gift(at: Vector2) -> void:
+	var wp: Vector2 = island.cell_to_world(island.tobe.cpos)
+	var options: Array = G.LOOK_ORDER.filter(func(id): return G.LOOKS[id]["from"] == "tartaruga" and not wardrobe.has(id))
+	var slot := ""
+	if options.is_empty():
+		slot = ["cabeca", "pescoco", "olho"].pick_random()
+		score += 500
+		hud.banner("Presente da tartaruga!", "+500 · " + G.GIFT_BONUS[slot])
+	else:
+		var id: String = options.pick_random()
+		wardrobe[id] = true
+		slot = G.LOOKS[id]["slot"]
+		look[slot] = id
+		island.look = look
+		hud.banner("Presente da tartaruga: " + G.LOOKS[id]["name"] + "!", G.GIFT_BONUS[slot] + " Toque no cabide para trocar a roupa")
+		_save()
+	match slot:
+		"cabeca":
+			hearts = min(G.MAX_HEARTS, hearts + 1)
+		"pescoco":
+			for pid in G.POWERS:
+				if power_left[pid] <= 0.0:
+					power_charge[pid] = min(1.0, power_charge[pid] + 0.25)
+		"olho":
+			for c in island.cells:
+				island.cells[c]["born"] = game_time
+	popup(wp + Vector2(0, -70), G.GIFT_BONUS[slot], Color("d6f5c8"))
+	sfx.play("gold", 0.9)
+	burst(at, Color("ffd447"), 24, 280.0, 0.7)
+	island.rings.append({"pos": island.tobe.cpos, "color": Color("6fae5a"), "t": 0.0})
+
+
+## Sereia: cor certa = um item na peça do Tobé ou +50% no poder daquela cor.
+func mermaid_reward(at: Vector2, elem: int) -> void:
+	var wp: Vector2 = island.cell_to_world(island.tobe.cpos)
+	var pid: String = G.ELEM_POWER[elem]
+	score += 300
+	sfx.play("gold", 1.1)
+	burst(at, G.ELEM[elem], 22, 260.0, 0.7)
+	if randf() < 0.5 and power_left[pid] <= 0.0 and power_charge[pid] < 1.0:
+		power_charge[pid] = min(1.0, power_charge[pid] + G.MERMAID_BOOST)
+		popup(wp + Vector2(0, -60), "A sereia deu +%d%% em %s!" % [roundi(G.MERMAID_BOOST * 100.0), G.POWER_INFO[pid]["name"]], G.ELEM[elem].lightened(0.35))
+	else:
+		var item: String = ["vida", "escudo", "tesouro", "ancora"].pick_random()
+		popup(wp + Vector2(0, -60), "Presente da sereia!", Color("ffd6f0"))
+		var tc: Vector2i = island.tobe.cell()
+		island.items[tc] = item
+		_collect(tc)
+	hud.banner("A sereia gostou!", "+300 e um presente")
+
+
+## Desviou de todos os peixes-voadores.
+func flyfish_prize() -> void:
+	var wp: Vector2 = island.cell_to_world(island.tobe.cpos)
+	score += G.FLYFISH_POINTS
+	popup(wp + Vector2(0, -110), "Desviou de todos! +%d" % G.FLYFISH_POINTS, Color("cfe8ff"))
+	give_star(wp, "")
+	challenge_event("voadores")
+
+
+## 5 batidas: uma peça quebra (nunca a do Tobé).
+func flyfish_break(cell: Vector2i) -> void:
+	if island.cells.size() <= 1:
+		popup(island.cell_to_world(Vector2(cell)) + Vector2(0, -40), "A ilha aguentou!", Color("cfe8ff"))
+		return
+	var victim := cell
+	if victim == island.tobe.cell():
+		var others: Array = island.cells.keys().filter(func(c): return c != island.tobe.cell())
+		others.sort_custom(func(a, b): return (a - cell).length_squared() < (b - cell).length_squared())
+		victim = others[0]
+	var wp: Vector2 = island.cell_to_world(Vector2(victim))
+	_bite(victim)
+	popup(wp + Vector2(0, -80), "Os peixes quebraram uma peça!", Color("ff9e9e"))
+
+
+# ---------- final do modo história: o coração da Ilha-Mãe ----------
+
+func _heart_present() -> bool:
+	for inc in incoming_root.get_children():
+		if inc.heart and not inc.is_queued_for_deletion():
+			return true
+	return false
+
+
+func _update_heart(delta: float) -> void:
+	if calm_t > 0.0:
+		calm_t -= delta
+	heart_t = max(0.0, heart_t - delta)
+	if not story_mode or heart_done or world_idx < G.WORLDS.size() - 1 or world_t < G.HEART_AFTER:
+		return
+	if _heart_present():
+		heart_t = G.HEART_RETRY
+		# o coração segue a ilha devagar (o final não pode passar direto)
+		for inc in incoming_root.get_children():
+			if inc.heart and inc.bounce_t <= 0.0:
+				inc.vel = inc.vel.lerp((island.position - inc.position).normalized() * 70.0, 1.0 - exp(-delta * 1.5))
+		return
+	# chega depois de HEART_AFTER s no Mundo 4; se passar sem encaixar, volta em HEART_RETRY s
+	if heart_t <= 0.0 and not _event_busy():
+		heart_t = G.HEART_RETRY
+		_spawn_heart()
+
+
+## O coração vem devagar, direto para a ilha, e encaixa em qualquer lado.
+func _spawn_heart() -> void:
+	var pos := _screen_edge_point(randi() % 4, randf_range(-0.2, 0.2), G.TILE * 1.5)
+	var inc := Incoming.new()
+	inc.position = pos
+	inc.vel = (island.position - pos).normalized() * 70.0
+	inc.edges = [0, 1, 2, 3]
+	inc.wild = true
+	inc.heart = true
+	inc.sea_color = island.sea_color
+	incoming_root.add_child(inc)
+	hud.banner("O coração da Ilha-Mãe!", "Encoste a ilha nele: qualquer lado serve")
+	sfx.play("gold", 0.5)
+
+
+func _heart_found(wp: Vector2) -> void:
+	heart_done = true
+	heart_saves += 1
+	calm_t = 45.0
+	score += G.HEART_POINTS
+	hearts = G.MAX_HEARTS
+	for c in island.cells:
+		island.cells[c]["born"] = game_time
+	for id in G.POWERS:
+		if power_left[id] <= 0.0:
+			power_charge[id] = 1.0
+	for cr in crab_root.get_children():
+		if cr.kind == "tubarao":
+			cr.flee(cr.position - island.position)
+	flash = 1.0
+	sfx.play("start", 1.2)
+	for k in 6:
+		burst(wp + Vector2.from_angle(k * TAU / 6.0) * 90.0, [G.GOLD, Color("ff4f6d"), Color.WHITE][k % 3], 24, 320.0, 1.0)
+	_save()
+	if autoplay:
+		print("[bot] final: a Ilha-Mãe voltou! pontos=", score, " tempo=", int(game_time))
+		hud.banner("A tempestade passou!", "")
+		return
+	get_tree().paused = true
+	hud.set_paused(true)
+	hud.open_victory()
+
+
+## Fecha a cena de vitória: continua jogando (sem fim) ou volta ao menu.
+func close_victory(keep_playing: bool) -> void:
+	hud.victory_open = false
+	get_tree().paused = false
+	hud.set_paused(false)
+	if keep_playing:
+		hud.banner("A tempestade passou!", "Agora é sem fim: continue juntando pedaços e fazendo pontos")
+	else:
+		best_score = max(best_score, score)
+		best_size = max(best_size, max_size)
+		_save()
+		quit_to_menu()
+
+
+# ---------- tela de roupas (por cima do jogo) ----------
+
+func open_dress() -> void:
+	if state == "over":
+		return
+	if state == "play":
+		get_tree().paused = true
+		hud.set_paused(true)
+	island.spin_release(-1)
+	island.spin_release(1)
+	hud.dress_open = true
+	sfx.play("click")
+
+
+func close_dress() -> void:
+	hud.dress_open = false
+	_save()
+	if state == "play":
+		get_tree().paused = false
+		hud.set_paused(false)
+	sfx.play("click")
 
 
 # ---------- vida no mar ----------
@@ -2549,7 +3018,8 @@ func _update_camera(delta: float, vp: Vector2) -> void:
 	cam.position = cam.position.lerp(island.position, 1.0 - exp(-delta * 5.0))
 	var r: float = island.radius_cells()
 	var need := (2.0 * r + 5.0) * G.TILE
-	var z: float = clamp(min(vp.x, vp.y) / need, 0.45, 1.3)
+	# ilha sem limite de tamanho: quanto maior, mais a câmera se afasta
+	var z: float = clamp(min(vp.x, vp.y) / need, 0.12, 1.3)
 	cam.zoom = cam.zoom.lerp(Vector2(z, z), 1.0 - exp(-delta * 2.0))
 	cam.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * shake
 	shake = move_toward(shake, 0.0, delta * 30.0)
@@ -2616,8 +3086,14 @@ func _load_save() -> void:
 		best_score = cf.get_value("recorde", "pontos", 0)
 		best_size = cf.get_value("recorde", "ilha", 0)
 		album = cf.get_value("album", "itens", {})
-		outfit = cf.get_value("album", "visual", "")
-	island.outfit = outfit
+		var v = cf.get_value("album", "visual", {})
+		if v is String:
+			look = {} if v == "" else {G.LOOKS[v]["slot"]: v}  # save antigo: um visual só
+		elif v is Dictionary:
+			look = v
+		wardrobe = cf.get_value("album", "roupas", {})
+		heart_saves = cf.get_value("historia", "finais", 0)
+	island.look = look
 
 
 func _save() -> void:
@@ -2627,5 +3103,7 @@ func _save() -> void:
 	cf.set_value("recorde", "pontos", best_score)
 	cf.set_value("recorde", "ilha", best_size)
 	cf.set_value("album", "itens", album)
-	cf.set_value("album", "visual", outfit)
+	cf.set_value("album", "visual", look)
+	cf.set_value("album", "roupas", wardrobe)
+	cf.set_value("historia", "finais", heart_saves)
 	cf.save("user://save.cfg")

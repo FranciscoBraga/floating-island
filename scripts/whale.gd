@@ -10,6 +10,10 @@ var left := 30.0        # segundos até ela mergulhar
 var facing := 1.0       # 1 = cabeça para a direita
 var spots: Array = []   # {"off": Vector2 (local), "elem": int, "clean": bool, "pop": float}
 var nudge_cd := 0.0     # espera entre os avisos de "cor errada"
+var blink_t := 2.0      # até a próxima piscada
+var blink := 0.0        # > 0 = olhos fechados
+var puff_t := 1.5       # até o próximo jatinho d'água (enquanto espera na superfície)
+var puff := 0.0         # tempo do jatinho atual
 
 const L := 380.0        # comprimento
 const W := 120.0        # largura
@@ -41,6 +45,21 @@ func _process(delta: float) -> void:
 	nudge_cd = max(0.0, nudge_cd - delta)
 	for s in spots:
 		s["pop"] = max(0.0, s["pop"] - delta)
+	# pisca de vez em quando e solta jatinhos pelo respiradouro
+	blink = max(0.0, blink - delta)
+	blink_t -= delta
+	if blink_t <= 0.0:
+		blink = 0.16
+		blink_t = randf_range(2.0, 4.5)
+	if puff > 0.0:
+		puff += delta
+		if puff > 1.1:
+			puff = 0.0
+	if state == "up":
+		puff_t -= delta
+		if puff_t <= 0.0:
+			puff = 0.001
+			puff_t = randf_range(3.0, 5.0)
 	match state:
 		"rise":
 			modulate.a = clamp(st / 1.2, 0.0, 1.0)
@@ -91,10 +110,25 @@ func _draw() -> void:
 	# olhinhos e respiradouro
 	for s in [-1.0, 1.0]:
 		var e := Vector2(f * L * 0.36, s * W * 0.3)
-		G.outlined_circle(self, e, 9, Color.WHITE, dark, 3)
-		draw_circle(e + Vector2(f * 2, 0), 4.5, Color("1d2b4a"))
+		if blink > 0.0 or state == "jet":
+			# olho fechado (piscando, ou feliz no jato)
+			draw_arc(e, 8, 0.2 if state != "jet" else PI + 0.3, PI - 0.2 if state != "jet" else TAU - 0.3, 10, dark, 3.5, true)
+		else:
+			G.outlined_circle(self, e, 9, Color.WHITE, dark, 3)
+			draw_circle(e + Vector2(f * 2, 0), 4.5, Color("1d2b4a"))
+			draw_circle(e + Vector2(f * 3.5, -2.5), 1.6, Color.WHITE)
 	var hole := Vector2(f * L * 0.27, 0)
 	draw_circle(hole, 7, dark)
+	# jatinho d'água de respirar
+	if puff > 0.0 and state != "jet":
+		var k := puff / 1.1
+		var hh := sin(k * PI) * 70.0
+		for i in 7:
+			var u := float(i) / 6.0
+			var a := -PI / 2 + (u - 0.5) * 0.9
+			var tip := hole + Vector2.from_angle(a) * hh * (0.7 + 0.3 * sin(u * PI))
+			draw_line(hole, tip, Color(0.85, 0.97, 1.0, 0.6 * (1.0 - k * 0.5)), 4, true)
+			draw_circle(tip, 4.5, Color(1, 1, 1, 0.8 * (1.0 - k)))
 	# crustáceos coloridos nas costas
 	for s in spots:
 		var p: Vector2 = s["off"]

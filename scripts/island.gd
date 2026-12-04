@@ -23,7 +23,7 @@ var rings: Array = []  # ondas elementais: {"pos": Vector2, "elem": int, "t": fl
 var shield := false
 var bubble := false   # Bolha do siri ligada: bolha em volta da ilha toda
 var coco_marks: Array = []  # cocos do coqueiro caindo: {"cell": Vector2i, "t": s até cair, "from": Vector2 local}
-var outfit := ""            # visual do Tobé liberado no álbum
+var look := {}             # roupas do Tobé: {"cabeca": id, "pescoco": id, "olho": id, "corpo": id}
 var tobe_hidden := 0.0     # o Tobé está no ar (pulo para outra ilha): não desenha aqui
 var powers_on := {}        # poderes ligados (para desenhar): {"ima": bool, "soco": bool, "conserto": bool}
 
@@ -432,7 +432,9 @@ func _draw() -> void:
 		if is_mono(c) and k <= 0.0:
 			# ilha de uma cor só: anel brilhante em volta do símbolo
 			draw_arc(center + Vector2(0, 2), 19 + sin(t * 3.0) * 2.0, 0, TAU, 24, Color(1, 1, 1, 0.85), 3, true)
-		if e >= 0:
+		if cells[c].get("heart", false):
+			G.draw_heart_big(self, center + Vector2(0, 2), 15.0 + sin(t * 4.0) * 1.5)
+		elif e >= 0:
 			G.draw_symbol(self, e, center + Vector2(0, 2), 11, G.ELEM[e].lightened(0.25), G.ELEM_DARK[e], 3)
 		else:
 			G.outlined_circle(self, center, 9, Color("fff3c4"), G.SAND_DARK, 3)
@@ -567,7 +569,7 @@ func _shadow(pos: Vector2, r: float) -> void:
 
 
 func _draw_tobe(a: Actor, t: float) -> void:
-	_shadow(Vector2(0, 22), 20)
+	_shadow(Vector2(0, 24), 20)
 	if a.invuln > 0.0 and fmod(a.invuln, 0.2) < 0.1:
 		return
 	var hop: float = -abs(sin(a.anim * 12.0)) * 7.0 if a.moving else 0.0
@@ -575,16 +577,15 @@ func _draw_tobe(a: Actor, t: float) -> void:
 	var tx := G.tex("tobe")
 	if tx:
 		var sz := tx.get_size()
-		var k := G.TILE * 0.95 / sz.y
+		# no meio do quadrado: o corpo inteiro cabe dentro da peça
+		var k := G.TILE * 0.84 / sz.y
 		var size := Vector2(sz.x * k * a.facing / breathe, sz.y * k * breathe)
-		var pos := Vector2(-size.x * 0.5, 22 - abs(size.y) + hop)
+		var pos := Vector2(-size.x * 0.5, 28 - abs(size.y) + hop)
 		draw_texture_rect(tx, Rect2(pos, size), false)
-		if outfit != "":
-			G.draw_outfit(self, outfit, Rect2(pos, size))
+		G.draw_look(self, look, Rect2(pos, size))
 	else:
 		G.outlined_circle(self, Vector2(0, hop), 22, Color("9bd27a"), Color("3f7f2c"), 6)
-		if outfit != "":
-			G.draw_outfit(self, outfit, Rect2(Vector2(-24, -26 + hop), Vector2(48, 60)))
+		G.draw_look(self, look, Rect2(Vector2(-24, -26 + hop), Vector2(48, 60)))
 	if shield:
 		draw_arc(Vector2(0, -8 + hop), 36, 0, TAU, 32, Color(0.5, 0.85, 1.0, 0.7), 4, true)
 	# poderes ligados aparecem em cima da cabeça do Tobé

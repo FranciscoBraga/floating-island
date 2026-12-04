@@ -83,16 +83,13 @@ const ORB_CHANCE := 0.3            # chance extra de uma ilha vazia trazer orbe 
 
 # Poder especial (5º espaço): um por vez; pegar outro troca o atual.
 const SPECIAL_INFO := {
-	"giro": {"name": "Redemoinho", "dur": 8.0, "color": Color("b06bff"), "dark": Color("5a2a9e"),
-		"tip": "Toque nas ilhas que chegam para girá-las"},
 	"bolha": {"name": "Bolha do siri", "dur": 15.0, "color": Color("7fe0ff"), "dark": Color("2a8fb0"),
 		"tip": "Bloqueia 1 caranguejo"},
 	"cocos": {"name": "Chuva de cocos", "dur": 6.0, "color": Color("a8743c"), "dark": Color("5a3510"),
 		"tip": "O Tobé atira cocos nos inimigos"},
 	"estrela": {"name": "Estrela-do-mar", "dur": 15.0, "color": Color("ff9f6b"), "dark": Color("b5502a"),
-		"tip": "Tobé invencível e as peças duram o dobro"},
+		"tip": "Enche um poder vazio"},  # só ícone e nome: a estrela é um prêmio na hora, não fica no 5º espaço
 }
-const SPECIAL_ITEM_CHANCE := 0.06  # entre os itens: orbe do poder especial
 const SPECIAL_COMBO := 8           # combo que dá o poder especial de presente
 
 # Raridades
@@ -115,7 +112,6 @@ const SIRI_SPEED := 42.0
 
 # Pacote 3: missões
 const STAR_EVERY := [150.0, 210.0]  # uma estrela-do-mar chega numa ilha a cada ~3 min
-const STAR_BONUS := 0.25            # ao ligar a estrela: +1/4 em todas as barras
 const WHALE_FROM_WORLD := 1         # missão da baleia a partir do mundo 2
 const WHALE_FIRST := 30.0           # segundos depois de começar o mundo 2
 const WHALE_EVERY := [60.0, 80.0]
@@ -127,12 +123,14 @@ const CHALLENGE_TIME := 75.0        # desafio não cumprido é trocado depois di
 ## Desafios do Tobé (1 por vez). "world" = a partir de que mundo (0 = Mar Calmo). prize "cor" = poder da cor sorteada.
 const CHALLENGES := [
 	{"id": "peixes", "text": "Coma %d peixes", "goal": 5, "prize": "coracao", "world": 0},
-	{"id": "combo", "text": "Faça combo de %d", "goal": 6, "prize": "giro", "world": 0},
+	{"id": "combo", "text": "Faça combo de %d", "goal": 6, "prize": "estrela", "world": 0},
 	{"id": "cor", "text": "Encaixe %d peças %s", "goal": 5, "prize": "cor", "world": 0},
 	{"id": "monstros", "text": "Jogue %d monstros ao mar", "goal": 3, "prize": "cocos", "world": 1},
 	{"id": "caranguejos", "text": "Defenda %d caranguejos", "goal": 5, "prize": "bolha", "world": 1},
 	{"id": "tamanho", "text": "Chegue a %d peças", "goal": 12, "prize": "estrela", "world": 2},
 	{"id": "tubaroes", "text": "Desvie de %d onda de tubarões", "goal": 1, "prize": "bolha", "world": 3},
+	{"id": "voadores", "text": "Desvie de %d onda de peixes-voadores", "goal": 1, "prize": "estrela", "world": 1},
+	{"id": "redemoinho", "text": "Escape de %d redemoinho", "goal": 1, "prize": "estrela", "world": 1},
 ]
 
 # Pacote 4: ataques de fora e coleção
@@ -166,6 +164,73 @@ const ALBUM_NAMES := {
 	"amigo_siri": "Presente do siri", "amigo_baleia": "Baleia limpinha", "amigo_coqueiro": "Coqueiro amigo",
 }
 const OUTFITS := {"coroa": "Coroa de conchas", "boia": "Boia", "pirata": "Chapéu de pirata"}
+## Roupas do Tobé. slot = onde vai (uma por lugar). from = como ganha (álbum ou tartaruga).
+const LOOKS := {
+	"coroa": {"name": "Coroa de conchas", "slot": "cabeca", "from": "album"},
+	"pirata": {"name": "Chapéu de pirata", "slot": "cabeca", "from": "album"},
+	"boia": {"name": "Boia", "slot": "corpo", "from": "album"},
+	"marinheiro": {"name": "Chapéu de marinheiro", "slot": "cabeca", "from": "tartaruga"},
+	"cartola": {"name": "Cartola", "slot": "cabeca", "from": "tartaruga"},
+	"colar_conchas": {"name": "Colar de conchas", "slot": "pescoco", "from": "tartaruga"},
+	"colar_perolas": {"name": "Colar de pérolas", "slot": "pescoco", "from": "tartaruga"},
+	"tapa_olho": {"name": "Tapa-olho", "slot": "olho", "from": "tartaruga"},
+	"oculos": {"name": "Óculos de sol", "slot": "olho", "from": "tartaruga"},
+}
+const LOOK_ORDER := ["marinheiro", "cartola", "coroa", "pirata", "colar_conchas", "colar_perolas", "tapa_olho", "oculos", "boia"]
+const LOOK_SLOTS := ["corpo", "pescoco", "olho", "cabeca"]   # ordem de desenho
+## Vantagem de usar algo em cada lugar (vale enquanto estiver vestido).
+const SLOT_BONUS := {"cabeca": "+1 vida ao começar", "pescoco": "Poderes enchem 10% mais rápido",
+	"olho": "Peças duram 10% mais", "corpo": "Sem vantagem: só estilo"}
+## Presente da tartaruga, na hora em que chega: chapéu = +1 vida, colar = +25% nos poderes, óculos/tapa-olho = restaura a ilha.
+const GIFT_BONUS := {"cabeca": "+1 vida!", "pescoco": "+25% em todos os poderes!", "olho": "Ilha inteira restaurada!"}
+const NECK_POWER := 1.10
+const EYE_LIFE := 1.10
+
+# Desafios do mar (tartaruga, peixes-voadores, sereia)
+const TURTLE_FIRST := 40.0
+const TURTLE_EVERY := [70.0, 95.0]
+const TURTLE_TIME := 28.0          # quanto tempo ela espera na superfície
+const FLYFISH_FROM_WORLD := 1      # peixes-voadores a partir do Mundo 2
+const FLYFISH_FIRST := 20.0
+const FLYFISH_EVERY := [45.0, 60.0]
+const FLYFISH_COUNT := 12
+const FLYFISH_SPEED := 560.0
+const FLYFISH_WARN := 1.3
+const FLYFISH_BREAK := 5           # batidas que quebram uma peça
+const FLYFISH_POINTS := 400
+const MERMAID_FROM_WORLD := 1      # sereia a partir do Mundo 2
+const MERMAID_FIRST := 45.0
+const MERMAID_EVERY := [60.0, 80.0]
+const MERMAID_SPIN := 0.45         # rad/s: a ilhota dela gira devagar
+const MERMAID_BOOST := 0.5         # prêmio: +50% na barra do poder da cor
+## História: a Ilha-Mãe. Páginas da abertura e uma frase para a chegada de cada mundo.
+const STORY := [
+	"O Tobé morava na Ilha-Mãe, uma ilha grande e cheia de vida no meio do mar.",
+	"Numa noite de tempestade, um raio partiu a Ilha-Mãe em mil pedaços, que saíram boiando pelo mar.",
+	"Agora o Tobé vai juntar os pedaços, com a ajuda dos amigos do mar, e atravessar os 4 mares até o coração da Ilha-Mãe.",
+]
+const CHAPTERS := [
+	"Os primeiros pedaços da Ilha-Mãe boiam por perto.",
+	"As correntes levaram pedaços para longe. O siri e a baleia vão ajudar.",
+	"Pela luz da lua, o Tobé segue o rastro dos pedaços.",
+	"A mesma tempestade que partiu a Ilha-Mãe! O coração dela está perto.",
+]
+# Redemoinho (desafio): puxa a ilha; no centro, o jogador perde o controle por 5 s (não afunda).
+const VORTEX_FROM_WORLD := 1    # a partir do Mundo 2
+const VORTEX_FIRST := 30.0
+const VORTEX_EVERY := [40.0, 55.0]
+const VORTEX_LIFE := 14.0       # quanto tempo ele fica girando
+const VORTEX_RANGE := 5.0       # alcance da puxada (em peças, do centro dele ao centro da ilha)
+const VORTEX_PULL := 150.0      # px/s de puxada bem perto do centro (andar segurando chega a 240)
+const VORTEX_CATCH := 0.7       # (em peças) chegou no meio: preso
+const VORTEX_LOCK := 5.0        # segundos sem controle
+const VORTEX_POINTS := 200      # escapou
+# Estrela-do-mar boiando sozinha no mar (prêmio: enche um poder vazio)
+const FLOAT_STAR_EVERY := [55.0, 80.0]
+const FLOAT_STAR_LIFE := 22.0
+const HEART_AFTER := 45.0   # modo história: segundos no Mundo 4 até o coração da Ilha-Mãe chegar
+const HEART_RETRY := 12.0   # se ele passar sem encaixar, volta depois disso
+const HEART_POINTS := 5000
 const ELEM_PLURAL := ["verdes", "laranja", "azuis", "amarelas"]
 
 const ITEMS := ["tesouro", "comida", "vida", "ancora", "escudo"]
@@ -506,17 +571,6 @@ func draw_power(ci: CanvasItem, id: String, pos: Vector2, s: float, dim := false
 			outlined_circle(ci, pos + Vector2(-a * 0.5, -a * 0.05), a * 0.24, glove, ink, 3)
 			rounded_box(ci, Rect2(pos + Vector2(-a * 0.36, a * 0.2), Vector2(a * 0.78, a * 0.42)), Color("fff3e0"), ink, 3, a * 0.12)
 			ci.draw_circle(pos + Vector2(-a * 0.15, -a * 0.4), a * 0.12, Color(1, 1, 1, 0.6))
-		"giro":
-			# redemoinho: duas setas curvas girando
-			var wc := Color.WHITE if not dim else Color(0.8, 0.82, 0.88)
-			for k in 2:
-				var a0 := PI * k
-				ci.draw_arc(pos, a * 0.62, a0 + 0.3, a0 + 2.5, 14, ink, a * 0.34, true)
-				ci.draw_arc(pos, a * 0.62, a0 + 0.3, a0 + 2.5, 14, wc, a * 0.18, true)
-				var tip := pos + Vector2.from_angle(a0 + 2.5) * a * 0.62
-				var fwd := Vector2.from_angle(a0 + 2.5 + PI / 2)
-				var side := Vector2.from_angle(a0 + 2.5)
-				outlined_poly(ci, PackedVector2Array([tip + fwd * a * 0.38, tip + side * a * 0.3, tip - side * a * 0.3]), wc, ink, 2)
 		"bolha":
 			# bolha de sabão com brilho e um siri pequenininho dentro
 			ci.draw_circle(pos, a * 0.85, Color(1, 1, 1, 0.25 if not dim else 0.15))
@@ -739,7 +793,44 @@ func draw_outfit(ci: CanvasItem, id: String, r: Rect2) -> void:
 	var y0: float = min(r.position.y, r.position.y + r.size.y)
 	var ink := Color("1d2b4a")
 	var hx := 0.55 if r.size.x >= 0.0 else 0.45  # o chapéu do Tobé fica um pouco para o lado
+	var P := func(fx: float, fy: float) -> Vector2: return r.position + r.size * Vector2(fx, fy)
 	match id:
+		"marinheiro":
+			var c: Vector2 = P.call(0.55, 0.12)
+			var dome := PackedVector2Array()
+			for i in 13:
+				var a := PI + PI * i / 12.0
+				dome.append(c + Vector2(cos(a) * w * 0.42, sin(a) * h * 0.13))
+			outlined_poly(ci, dome, Color.WHITE, Color("7d8fa6"), 3)
+			ci.draw_line(c + Vector2(-w * 0.46, 0), c + Vector2(w * 0.46, 0), ink, h * 0.05 + 3)
+			ci.draw_line(c + Vector2(-w * 0.45, 0), c + Vector2(w * 0.45, 0), Color("2f6fd6"), h * 0.05)
+			ci.draw_circle(c + Vector2(0, -h * 0.07), w * 0.06, Color("2f6fd6"))
+		"cartola":
+			var c: Vector2 = P.call(0.55, 0.13)
+			ci.draw_line(c + Vector2(-w * 0.45, 0), c + Vector2(w * 0.45, 0), ink, h * 0.05 + 3)
+			ci.draw_line(c + Vector2(-w * 0.44, 0), c + Vector2(w * 0.44, 0), Color("2b2b33"), h * 0.05)
+			rounded_box(ci, Rect2(c + Vector2(-w * 0.25, -h * 0.25), Vector2(w * 0.5, h * 0.25)), Color("2b2b33"), ink, 3, 4)
+			ci.draw_rect(Rect2(c + Vector2(-w * 0.25, -h * 0.07), Vector2(w * 0.5, h * 0.05)), Color("d8364a"))
+		"colar_conchas", "colar_perolas":
+			for i in 7:
+				var u := i / 6.0
+				var p: Vector2 = P.call(0.32 + u * 0.55, 0.5 + sin(u * PI) * 0.1)
+				if id == "colar_perolas":
+					outlined_circle(ci, p, w * 0.045, Color("fbf7ee"), Color("b8ad98"), 2)
+					ci.draw_circle(p + Vector2(-1, -1), w * 0.015, Color.WHITE)
+				else:
+					draw_shell(ci, ["concha_vieira", "concha_buzio", "concha_caramujo"][i % 3], p, w * 0.075)
+		"tapa_olho":
+			ci.draw_line(P.call(0.28, 0.25), P.call(0.97, 0.43), ink, max(2.0, h * 0.02))
+			var e: Vector2 = P.call(0.77, 0.37)
+			outlined_circle(ci, e, w * 0.085, Color("1a1a22"), Color("0a0a0f"), 2)
+		"oculos":
+			var e1: Vector2 = P.call(0.53, 0.38)
+			var e2: Vector2 = P.call(0.77, 0.37)
+			ci.draw_line(e1, e2, ink, max(2.0, h * 0.02))
+			for e in [e1, e2]:
+				outlined_circle(ci, e, w * 0.085, Color("1d2b4a"), Color("0d0d12"), 2)
+				ci.draw_circle(e + Vector2(-w * 0.03, -h * 0.015), w * 0.02, Color(1, 1, 1, 0.7))
 		"pirata":
 			var c := Vector2(x0 + w * hx, y0 + h * 0.2)
 			var hat := PackedVector2Array([c + Vector2(-w * 0.66, h * 0.08), c + Vector2(-w * 0.36, -h * 0.15), c + Vector2(0, -h * 0.22),
@@ -769,6 +860,69 @@ func draw_outfit(ci: CanvasItem, id: String, r: Rect2) -> void:
 				if sin((a0 + a1) * 0.5) > -0.2:  # só a metade da frente
 					ci.draw_line(p0, p1, ink, h * 0.11 + 4)
 					ci.draw_line(p0, p1, col, h * 0.11)
+
+
+## Tudo o que o Tobé está vestindo (look = {"cabeca": id, "pescoco": id, ...}).
+func draw_look(ci: CanvasItem, look: Dictionary, r: Rect2) -> void:
+	for slot in LOOK_SLOTS:
+		var id: String = look.get(slot, "")
+		if id != "":
+			draw_outfit(ci, id, r)
+
+
+## Tartaruga vista de cima (casco com desenho, cabeça e nadadeiras remando).
+func draw_turtle(ci: CanvasItem, pos: Vector2, s: float, t: float, ang := 0.0) -> void:
+	var fw := Transform2D(ang, pos)
+	var body := Color("6fae5a")
+	var dark := Color("2f5e2a")
+	for i in 4:
+		var sx := 1.0 if i < 2 else -0.75
+		var sy := 1.0 if i % 2 == 0 else -1.0
+		var paddle := sin(t * 3.0 + (0.0 if i < 2 else PI)) * 0.35
+		var b := Vector2(sx * s * 0.45, sy * s * 0.45)
+		var dirv := Vector2(sx * 0.4, sy).normalized().rotated(paddle * sy)
+		var tip := b + dirv * s * (0.75 if i < 2 else 0.5)
+		outlined_poly(ci, fw * PackedVector2Array([b - dirv.orthogonal() * s * 0.16, tip, b + dirv.orthogonal() * s * 0.16]), Color("a9d27f"), dark, 3)
+	outlined_circle(ci, fw * Vector2(s * 0.95, 0), s * 0.3, Color("a9d27f"), dark, 3)
+	ci.draw_circle(fw * Vector2(s * 1.05, -s * 0.12), s * 0.06, Color("1d2b4a"))
+	ci.draw_circle(fw * Vector2(s * 1.05, s * 0.12), s * 0.06, Color("1d2b4a"))
+	var shell := PackedVector2Array()
+	for i in 24:
+		var a := TAU * i / 24.0
+		shell.append(fw * Vector2(cos(a) * s * 0.78, sin(a) * s * 0.62))
+	outlined_poly(ci, shell, body, dark, 4)
+	var hexp := PackedVector2Array()
+	for i in 6:
+		hexp.append(fw * (Vector2.from_angle(TAU * i / 6.0) * s * 0.24))
+	hexp.append(hexp[0])
+	ci.draw_polyline(hexp, dark, 3, true)
+	for i in 6:
+		var a := TAU * (i + 0.5) / 6.0
+		ci.draw_line(fw * (Vector2.from_angle(a) * s * 0.24), fw * Vector2(cos(a) * s * 0.66, sin(a) * s * 0.52), dark, 3, true)
+
+
+## Coração da Ilha-Mãe: coração vermelho com brilho dourado.
+func draw_heart_big(ci: CanvasItem, pos: Vector2, s: float) -> void:
+	var pts := PackedVector2Array()
+	for i in 32:
+		var a := TAU * i / 32.0
+		var x := 16.0 * pow(sin(a), 3)
+		var y := -(13.0 * cos(a) - 5.0 * cos(2 * a) - 2.0 * cos(3 * a) - cos(4 * a))
+		pts.append(pos + Vector2(x, y) * s / 16.0)
+	outlined_poly(ci, pts, Color("ff4f6d"), Color("8a1030"), max(2.0, s * 0.15))
+	ci.draw_circle(pos + Vector2(-s * 0.4, -s * 0.35), s * 0.18, Color(1, 1, 1, 0.7))
+	for i in 4:
+		var a := TAU * i / 4.0 + PI / 4.0
+		ci.draw_line(pos + Vector2.from_angle(a) * s * 1.3, pos + Vector2.from_angle(a) * s * 1.6, GOLD, max(2.0, s * 0.12), true)
+
+
+## Caixinha de presente com laço.
+func draw_gift(ci: CanvasItem, pos: Vector2, s: float) -> void:
+	rounded_box(ci, Rect2(pos - Vector2(s, s * 0.8), Vector2(s * 2, s * 1.6)), Color("ff6fa8"), Color("9c2458"), 3, s * 0.25)
+	ci.draw_rect(Rect2(pos - Vector2(s * 0.18, s * 0.8), Vector2(s * 0.36, s * 1.6)), Color("ffd447"))
+	ci.draw_rect(Rect2(pos - Vector2(s, s * 0.14), Vector2(s * 2, s * 0.28)), Color("ffd447"))
+	outlined_circle(ci, pos + Vector2(-s * 0.35, -s * 0.95), s * 0.32, Color("ffd447"), Color("a57a06"), 2)
+	outlined_circle(ci, pos + Vector2(s * 0.35, -s * 0.95), s * 0.32, Color("ffd447"), Color("a57a06"), 2)
 
 
 ## Ícone de um espaço do álbum.

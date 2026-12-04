@@ -24,6 +24,11 @@ var spin_touches := {}   # índice do dedo -> lado (-1 esquerda, 1 direita)
 
 var options_open := false
 var album_open := false   # tela do álbum (coleção), aberta pelo menu
+var story_open := false   # história da Ilha-Mãe (antes da 1ª partida ou pelo botão do menu)
+var story_page := 0
+var story_then_play := false
+var victory_open := false  # cena do final: a Ilha-Mãe voltou
+var dress_open := false   # tela de roupas do Tobé (por cima do jogo, que fica pausado)
 var drag_slider := ""    # canal de áudio sendo arrastado no painel de opções
 var drag_index := -1
 
@@ -81,6 +86,8 @@ func set_paused(p: bool) -> void:
 
 
 func banner(title: String, sub: String) -> void:
+	if main.autoplay:
+		print("[evento] %.0fs %s" % [main.game_time, title])
 	lbl_banner.text = title
 	lbl_sub.text = sub
 	banner_t = 3.2
@@ -132,27 +139,28 @@ func _process(delta: float) -> void:
 	lbl_current.text = "Corrente!"
 	_place(lbl_current, Vector2(vp.x * 0.5 - 150, vp.y - 200), Vector2(300, 44))
 
-	lbl_title.visible = mode == "menu" and not options_open and not album_open
-	lbl_center.visible = (mode != "play" or paused) and not options_open and not album_open
+	var overlay := options_open or album_open or dress_open or story_open or victory_open
+	lbl_title.visible = mode == "menu" and not overlay
+	lbl_center.visible = (mode != "play" or paused) and not overlay
 	lbl_info.visible = mode == "over"
 	match mode:
 		"menu":
 			lbl_title.text = "Ilha Flutuante"
 			_place(lbl_title, Vector2(20, 20), Vector2(vp.x - 40, 130))
-			lbl_center.text = "Toque para jogar" if fmod(t, 1.2) < 0.85 else ""
+			lbl_center.text = ""
 			_place(lbl_center, Vector2(20, vp.y - 100), Vector2(vp.x - 40, 60))
 		"over":
 			lbl_center.text = main.death_reason
 			_place(lbl_center, Vector2(vp.x * 0.5 - 260, vp.y * 0.5 - 225), Vector2(520, 90))
-			lbl_info.text = "Pontos: %s\nMaior ilha: %d peças\nMelhor combo: %d\nTempo: %s\n\nRecorde: %s" % [
-				_fmt(main.score), main.max_size, main.best_combo, _time(main.game_time), _fmt(main.best_score)]
+			lbl_info.text = "%sPontos: %s\nMaior ilha: %d peças\nMelhor combo: %d\nTempo: %s\n\nRecorde: %s" % [
+				"Ilha-Mãe salva!\n" if main.heart_done else "", _fmt(main.score), main.max_size, main.best_combo, _time(main.game_time), _fmt(main.best_score)]
 			_place(lbl_info, Vector2(vp.x * 0.5 - 240, vp.y * 0.5 - 160), Vector2(480, 290))
 		_:
 			if paused:
 				lbl_center.text = "Pausado\ntoque para continuar"
 				_place(lbl_center, Vector2(20, vp.y * 0.42), Vector2(vp.x - 40, 120))
-	if options_open:
-		# o painel de opções fica por cima de tudo: esconde os textos soltos
+	if options_open or dress_open or victory_open:
+		# o painel fica por cima de tudo: esconde os textos soltos
 		for l in [lbl_combo, lbl_banner, lbl_sub, lbl_current]:
 			l.visible = false
 	queue_redraw()
@@ -198,6 +206,11 @@ func _options_button(vp: Vector2) -> Vector2:
 	if mode == "play":
 		return Vector2(vp.x - 116, 132)
 	return Vector2(vp.x - 52, 52)
+
+
+## Cabide (roupas do Tobé): ao lado da engrenagem.
+func _dress_button(vp: Vector2) -> Vector2:
+	return _options_button(vp) - Vector2(64, 0)
 
 
 func _options_panel(vp: Vector2) -> Rect2:
@@ -284,6 +297,27 @@ func _input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch or event is InputEventScreenDrag:
 			accept_event()
 		return
+	if victory_open:
+		if event is InputEventScreenTouch and event.pressed and t > 1.0:
+			if _victory_button(vp, 0).has_point(event.position):
+				main.close_victory(true)
+			elif _victory_button(vp, 1).has_point(event.position):
+				main.close_victory(false)
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			accept_event()
+		return
+	if story_open:
+		if event is InputEventScreenTouch and event.pressed and t > 0.3:
+			_story_next()
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			accept_event()
+		return
+	if dress_open:
+		if event is InputEventScreenTouch and event.pressed:
+			_dress_touch(event.position, vp)
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			accept_event()
+		return
 	if options_open:
 		if event is InputEventScreenTouch:
 			_options_touch(event, vp)
@@ -303,13 +337,27 @@ func _input(event: InputEvent) -> void:
 				main.open_options()
 				accept_event()
 				return
+			if mode != "over" and e.position.distance_to(_dress_button(vp)) < 30:
+				for idx in spin_touches:
+					main.spin_release(spin_touches[idx])
+				spin_touches.clear()
+				main.open_dress()
+				accept_event()
+				return
 			if mode == "menu" and _album_button(vp).has_point(e.position):
 				album_open = true
 				main.sfx.play("click", 1.2)
 				accept_event()
 				return
 			if mode == "menu":
-				main.start_game()
+				# dois modos: com história (abertura, capítulos e final) ou sem história (sem fim)
+				if _mode_button(vp, 0).has_point(e.position):
+					main.story_mode = true
+					_open_story(true)
+				elif _mode_button(vp, 1).has_point(e.position):
+					main.story_mode = false
+					main.sfx.play("click", 1.1)
+					main.start_game()
 				accept_event()
 				return
 			if mode == "over":
@@ -332,8 +380,6 @@ func _input(event: InputEvent) -> void:
 			elif hit_power >= 0:
 				main.activate_power(G.POWERS[hit_power])
 			elif main.tap_jump(e.position):
-				pass
-			elif main.tap_incoming(e.position):
 				pass
 			elif not main.tap_island(e.position):
 				var dir := -1 if e.position.x < vp.x * 0.5 else 1
@@ -368,10 +414,22 @@ func _draw() -> void:
 			_draw_album(vp)
 	elif mode == "over":
 		_draw_over(vp)
+	if mode == "play" and main.sea_events.fish_wave:
+		var txt := "Peixes-voadores · batidas %d/%d" % [main.sea_events.fish_hits, G.FLYFISH_BREAK]
+		draw_string_outline(G.font, Vector2(0, 150), txt, HORIZONTAL_ALIGNMENT_CENTER, vp.x, 24, 6, Color("17405c"))
+		draw_string(G.font, Vector2(0, 150), txt, HORIZONTAL_ALIGNMENT_CENTER, vp.x, 24, Color("cfe8ff"))
 	if mode != "over" and not album_open:
 		_draw_options_button(vp)
+		if not dress_open:
+			_draw_dress_button(vp)
 	if options_open:
 		_draw_options(vp)
+	if dress_open:
+		_draw_dress(vp)
+	if story_open:
+		_draw_story(vp)
+	if victory_open:
+		_draw_victory(vp)
 
 
 func _draw_options_button(vp: Vector2) -> void:
@@ -565,6 +623,25 @@ func _draw_markers(vp: Vector2) -> void:
 	var z := cam.zoom.x
 	var m := 48.0
 	var inner := Rect2(Vector2(m, m + 90), vp - Vector2(m * 2, m * 2 + 90 + 150))
+	for mk in main.sea_events.markers():
+		var sp: Vector2 = (mk["pos"] - cen) * z + vp * 0.5
+		if Rect2(Vector2.ZERO, vp).grow(-10).has_point(sp):
+			continue
+		var cp := Vector2(clamp(sp.x, inner.position.x, inner.end.x), clamp(sp.y, inner.position.y, inner.end.y))
+		var dir := (sp - cp).normalized()
+		var pulse := 1.0 + sin(t * 8.0) * 0.08
+		var col := Color("6fae5a") if mk["kind"] == "tartaruga" else Color("ff8fc8")
+		var dark := Color("2f5e2a") if mk["kind"] == "tartaruga" else Color("8a1f55")
+		var tip := cp + dir * 44
+		draw_colored_polygon(PackedVector2Array([tip, cp + dir.orthogonal() * 17 + dir * 24, cp - dir.orthogonal() * 17 + dir * 24]), dark)
+		G.outlined_circle(self, cp, 30 * pulse, col, dark, 5)
+		if mk["kind"] == "tartaruga":
+			G.draw_turtle(self, cp, 13, t, -PI / 2.0)
+			G.draw_gift(self, cp + Vector2(18, -18), 8)
+		else:
+			var e: int = mk["elem"]
+			G.outlined_circle(self, cp, 15, G.ELEM[e], G.ELEM_DARK[e], 3)
+			G.draw_symbol(self, e, cp, 8, Color.WHITE, G.ELEM_DARK[e], 2)
 	for inc in main.incoming_root.get_children():
 		if inc.drifting:
 			continue
@@ -613,16 +690,17 @@ func _draw_menu(vp: Vector2) -> void:
 		var sz := tx.get_size() * s
 		var tr := Rect2(Vector2(vp.x * 0.22 - sz.x * 0.5, 175 + sin(t * 2.4) * 10.0), sz)
 		draw_texture_rect(tx, tr, false)
-		if main.outfit != "":
-			G.draw_outfit(self, main.outfit, tr)
+		G.draw_look(self, main.look, tr)
 	var p := Rect2(vp.x * 0.5 + 90, 160, min(540.0, vp.x * 0.5 - 110), 340)
 	G.rounded_box(self, p, Color(1, 0.97, 0.88, 0.92), Color("c08f4c"), 6, 30)
 	var lines := ["Toque à esquerda/direita: gira e anda.", "Segurar acelera (com limite).",
-		"Encoste bordas da mesma cor.", "As peças afundam em 60 segundos!",
+		"Encoste bordas da mesma cor.", "As peças afundam em 2 minutos!",
 		"Toque na ilha para guiar o Tobé.", "Cada cor enche um poder: toque no ícone.", "Teclado: setas giram · 1-5 poderes."]
 	for i in lines.size():
 		draw_string(G.font, Vector2(p.position.x + 30, p.position.y + 42 + i * 41), lines[i], HORIZONTAL_ALIGNMENT_LEFT, p.size.x - 40, 22, Color("4a3418"))
 	_draw_album_button(vp)
+	if not story_open:
+		_draw_mode_buttons(vp)
 	if main.best_score > 0:
 		draw_string(G.font, Vector2(p.position.x, p.end.y + 40), "Recorde: %s pontos · ilha de %d" % [_fmt(main.best_score), main.best_size], HORIZONTAL_ALIGNMENT_CENTER, p.size.x, 24, Color.WHITE)
 
@@ -683,7 +761,7 @@ func _album_touch(pos: Vector2, vp: Vector2) -> void:
 	for i in G.ALBUM.size():
 		var id: String = G.ALBUM[i]["outfit"]
 		if _album_outfit_rect(vp, i).has_point(pos) and main.outfit_unlocked(id):
-			main.set_outfit("" if main.outfit == id else id)
+			main.set_outfit(id)
 			main.sfx.play("item", 1.2)
 
 
@@ -734,7 +812,7 @@ func _draw_album(vp: Vector2) -> void:
 				draw_string(G.font, c + Vector2(-sr, 9), "?", HORIZONTAL_ALIGNMENT_CENTER, sr * 2, 26, Color(0.55, 0.45, 0.3, 0.6))
 		# prêmio da página: visual do Tobé
 		var oid: String = page["outfit"]
-		var using: bool = main.outfit == oid
+		var using: bool = main.wearing(oid)
 		G.rounded_box(self, orr, Color("5cc85a") if using else (Color("ffffff") if done else Color(0, 0, 0, 0.08)), Color("23722f") if using else Color("c08f4c"), 3, 14)
 		draw_string(G.font, Vector2(orr.position.x + 4, orr.position.y + 20), G.OUTFITS[oid], HORIZONTAL_ALIGNMENT_CENTER, orr.size.x - 8, 15, Color.WHITE if using else ink)
 		var tx := G.tex("tobe")
@@ -747,3 +825,302 @@ func _draw_album(vp: Vector2) -> void:
 			G.draw_outfit(self, oid, trr)
 		var label: String = ("Usando" if using else "Tocar para usar") if done else "Complete a página"
 		draw_string(G.font, Vector2(orr.position.x, orr.end.y - 7), label, HORIZONTAL_ALIGNMENT_CENTER, orr.size.x, 14, Color.WHITE if using else ink)
+
+
+# ---------- roupas do Tobé ----------
+
+func _dress_panel(vp: Vector2) -> Rect2:
+	var sz := Vector2(min(vp.x - 32, 960.0), min(vp.y - 32, 640.0))
+	return Rect2((vp - sz) * 0.5, sz)
+
+
+func _dress_close(vp: Vector2) -> Vector2:
+	var p := _dress_panel(vp)
+	return Vector2(p.end.x - 40, p.position.y + 40)
+
+
+func _dress_card(vp: Vector2, i: int) -> Rect2:
+	var p := _dress_panel(vp)
+	var left := p.size.x * 0.34
+	var area := Rect2(p.position.x + left, p.position.y + 84, p.size.x - left - 20, p.size.y - 104)
+	var cw := area.size.x / 3.0
+	var ch := area.size.y / 3.0
+	return Rect2(area.position + Vector2(cw * (i % 3), ch * (i / 3)), Vector2(cw, ch)).grow(-6)
+
+
+func _dress_touch(pos: Vector2, vp: Vector2) -> void:
+	if pos.distance_to(_dress_close(vp)) < 34 or not _dress_panel(vp).has_point(pos):
+		main.close_dress()
+		return
+	for i in G.LOOK_ORDER.size():
+		if _dress_card(vp, i).has_point(pos):
+			main.toggle_look(G.LOOK_ORDER[i])
+
+
+func _draw_dress_button(vp: Vector2) -> void:
+	var c := _dress_button(vp)
+	G.outlined_circle(self, c, 26, Color(1, 1, 1, 0.22), Color(1, 1, 1, 0.55), 4)
+	# cabide
+	draw_arc(c + Vector2(0, -9), 5, PI, TAU + PI * 0.5, 10, Color.WHITE, 3, true)
+	draw_polyline(PackedVector2Array([c + Vector2(0, -4), c + Vector2(-15, 8), c + Vector2(15, 8), c + Vector2(0, -4)]), Color.WHITE, 3, true)
+
+
+func _draw_dress(vp: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.05, 0.1, 0.2, 0.6))
+	var p := _dress_panel(vp)
+	var ink := Color("4a3418")
+	G.rounded_box(self, p.grow(8), Color("8a5a2b"), Color(0, 0, 0, 0), 0, 40)
+	G.rounded_box(self, p, Color("fff3e0"), Color("c08f4c"), 6, 34)
+	draw_string(G.font, Vector2(p.position.x, p.position.y + 56), "Roupas do Tobé", HORIZONTAL_ALIGNMENT_CENTER, p.size.x, 34, Color("1d4f8c"))
+	var cc := _dress_close(vp)
+	G.outlined_circle(self, cc, 24, Color("ff6b6b"), Color("9e1030"), 4)
+	draw_line(cc + Vector2(-9, -9), cc + Vector2(9, 9), Color.WHITE, 5)
+	draw_line(cc + Vector2(9, -9), cc + Vector2(-9, 9), Color.WHITE, 5)
+	# Tobé grande com a roupa atual
+	var tx := G.tex("tobe")
+	var left := p.size.x * 0.34
+	var th: float = min(p.size.y * 0.44, left * 1.1)
+	var tw := th * 0.76
+	var tr := Rect2(Vector2(p.position.x + left * 0.5 - tw * 0.5, p.position.y + 90 + sin(t * 2.4) * 5.0), Vector2(tw, th))
+	if tx:
+		draw_texture_rect(tx, tr, false)
+	G.draw_look(self, main.look, tr)
+	# vantagens de cada lugar
+	var y := tr.end.y + 26
+	for slot in ["cabeca", "pescoco", "olho"]:
+		var on: bool = main.look.get(slot, "") != ""
+		var slot_name: String = {"cabeca": "Chapéu", "pescoco": "Colar", "olho": "Óculos / tapa-olho"}[slot]
+		G.outlined_circle(self, Vector2(p.position.x + 34, y - 7), 9, Color("5cc85a") if on else Color(0, 0, 0, 0.1), Color("23722f") if on else Color("c08f4c"), 2)
+		draw_string(G.font, Vector2(p.position.x + 52, y), slot_name, HORIZONTAL_ALIGNMENT_LEFT, left - 60, 17, ink if on else Color(ink, 0.55))
+		draw_string(G.font, Vector2(p.position.x + 52, y + 20), G.SLOT_BONUS[slot], HORIZONTAL_ALIGNMENT_LEFT, left - 60, 14, Color(ink, 0.85) if on else Color(ink, 0.45))
+		y += 46
+	# cartões das roupas
+	for i in G.LOOK_ORDER.size():
+		var id: String = G.LOOK_ORDER[i]
+		var r := _dress_card(vp, i)
+		var have: bool = main.outfit_unlocked(id)
+		var using: bool = have and main.wearing(id)
+		G.rounded_box(self, r, Color("5cc85a") if using else (Color.WHITE if have else Color(0, 0, 0, 0.08)), Color("23722f") if using else Color("c08f4c"), 3, 14)
+		var ch: float = max(20.0, r.size.y - 52)
+		var cw := ch * 0.76
+		var cr := Rect2(Vector2(r.get_center().x - cw * 0.5, r.position.y + 6), Vector2(cw, ch))
+		if tx:
+			draw_texture_rect(tx, cr, false, Color.WHITE if have else Color(0, 0, 0, 0.3))
+		if have:
+			G.draw_outfit(self, id, cr)
+		else:
+			draw_string(G.font, Vector2(r.position.x, cr.get_center().y + 14), "?", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 40, Color(0.55, 0.45, 0.3, 0.7))
+		var col := Color.WHITE if using else ink
+		draw_string(G.font, Vector2(r.position.x + 4, r.end.y - 26), G.LOOKS[id]["name"], HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 8, 15, col)
+		var hint: String = ("Usando" if using else "Tocar para vestir") if have else ("Presente da tartaruga" if G.LOOKS[id]["from"] == "tartaruga" else "Página do álbum")
+		draw_string(G.font, Vector2(r.position.x + 4, r.end.y - 8), hint, HORIZONTAL_ALIGNMENT_CENTER, r.size.x - 8, 13, Color(col, 0.8))
+
+
+# ---------- história da Ilha-Mãe ----------
+
+## Botões dos dois modos, embaixo à direita no menu.
+func _mode_button(vp: Vector2, i: int) -> Rect2:
+	var w: float = min(280.0, (vp.x - 300.0) * 0.5 - 20.0)
+	return Rect2(vp.x - 24 - w * (2 - i) - 16 * (1 - i), vp.y - 100, w, 76)
+
+
+func _open_story(then_play: bool) -> void:
+	story_open = true
+	story_page = 0
+	story_then_play = then_play
+	t = 0.0
+	main.sfx.play("click", 1.1)
+
+
+func _story_next() -> void:
+	t = 0.0
+	story_page += 1
+	main.sfx.play("click", 1.2)
+	if story_page < G.STORY.size():
+		return
+	story_open = false
+	if story_then_play:
+		main.start_game()
+
+
+func _draw_mode_buttons(vp: Vector2) -> void:
+	var pulse := 1.0 + sin(t * 4.0) * 0.025
+	for i in 2:
+		var b0 := _mode_button(vp, i)
+		var b := Rect2(b0.get_center() - b0.size * 0.5 * pulse, b0.size * pulse)
+		var fill := Color("5cc85a") if i == 0 else Color("4fb3d9")
+		var dark := Color("23722f") if i == 0 else Color("1d4f8c")
+		G.rounded_box(self, b.grow(5), dark, Color(0, 0, 0, 0), 0, 30)
+		G.rounded_box(self, b, fill, fill.lightened(0.3), 4, 26)
+		var ic := b.position + Vector2(40, b.size.y * 0.5)
+		if i == 0:
+			# livrinho
+			G.outlined_poly(self, PackedVector2Array([ic + Vector2(-20, -15), ic + Vector2(0, -11), ic + Vector2(0, 17), ic + Vector2(-20, 13)]), Color.WHITE, dark, 3)
+			G.outlined_poly(self, PackedVector2Array([ic + Vector2(20, -15), ic + Vector2(0, -11), ic + Vector2(0, 17), ic + Vector2(20, 13)]), Color.WHITE, dark, 3)
+		else:
+			# símbolo de infinito
+			var pts := PackedVector2Array()
+			for k in 33:
+				var a := TAU * k / 32.0
+				pts.append(ic + Vector2(sin(a) * 20.0, sin(a) * cos(a) * 16.0))
+			draw_polyline(pts, Color.WHITE, 5, true)
+		var title := "Com história" if i == 0 else "Sem história"
+		var sub := "Salve a Ilha-Mãe" if i == 0 else "Jogo livre, sem fim"
+		draw_string(G.font, Vector2(b.position.x + 72, b.position.y + 34), title, HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 76, 26, Color.WHITE)
+		draw_string(G.font, Vector2(b.position.x + 72, b.position.y + 58), sub, HORIZONTAL_ALIGNMENT_LEFT, b.size.x - 76, 16, Color(1, 1, 1, 0.85))
+
+
+func _draw_story(vp: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.05, 0.1, 0.2, 0.7))
+	var sz := Vector2(min(vp.x - 32, 900.0), min(vp.y - 32, 600.0))
+	var p := Rect2((vp - sz) * 0.5, sz)
+	G.rounded_box(self, p.grow(8), Color("8a5a2b"), Color(0, 0, 0, 0), 0, 40)
+	G.rounded_box(self, p, Color("fff3e0"), Color("c08f4c"), 6, 34)
+	draw_string(G.font, Vector2(p.position.x, p.position.y + 56), "A Ilha-Mãe", HORIZONTAL_ALIGNMENT_CENTER, p.size.x, 36, Color("1d4f8c"))
+	var page: int = clamp(story_page, 0, G.STORY.size() - 1)
+	var art := Rect2(p.position + Vector2(40, 80), Vector2(p.size.x - 80, p.size.y * 0.5))
+	G.rounded_box(self, art, Color("38c6d9") if page != 1 else Color("2b3f5c"), Color("1f8fb8"), 4, 24)
+	_draw_story_art(art, page)
+	# texto (quebra em linhas)
+	var words: PackedStringArray = G.STORY[page].split(" ")
+	var lines: Array = [""]
+	for w in words:
+		var tryl: String = (lines[-1] + " " + w).strip_edges()
+		if G.font.get_string_size(tryl, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x > p.size.x - 80:
+			lines.append(w)
+		else:
+			lines[-1] = tryl
+	var y := art.end.y + 44
+	for l in lines:
+		draw_string(G.font, Vector2(p.position.x + 40, y), l, HORIZONTAL_ALIGNMENT_CENTER, p.size.x - 80, 26, Color("4a3418"))
+		y += 34
+	# bolinhas das páginas e "toque para continuar"
+	for k in G.STORY.size():
+		draw_circle(Vector2(p.get_center().x + (k - 1) * 26, p.end.y - 52), 7, Color("1d4f8c") if k == page else Color("c08f4c"))
+	var last := page == G.STORY.size() - 1
+	var hint := ("Toque para jogar" if story_then_play else "Toque para fechar") if last else "Toque para continuar"
+	if fmod(t, 1.2) < 0.9:
+		draw_string(G.font, Vector2(p.position.x, p.end.y - 18), hint, HORIZONTAL_ALIGNMENT_CENTER, p.size.x, 20, Color("8a5a2b"))
+
+
+## Desenho de cada página: a Ilha-Mãe inteira, partida pelo raio, e o Tobé juntando os pedaços.
+func _draw_story_art(r: Rect2, page: int) -> void:
+	var c := r.get_center()
+	var tl := G.TILE * 0.62
+	var tx := G.tex("tobe")
+	match page:
+		0:
+			# ilha grande com coqueiros e o Tobé em cima
+			for y in range(-1, 2):
+				for x in range(-3, 4):
+					if abs(x) + abs(y) > 3:
+						continue
+					var q := c + Vector2(x, y) * tl
+					G.rounded_box(self, Rect2(q - Vector2(tl, tl) * 0.5, Vector2(tl, tl)), G.SAND, G.SAND_DARK, 3, 8)
+					G.rounded_box(self, Rect2(q - Vector2(tl, tl) * 0.32, Vector2(tl, tl) * 0.64), G.GRASS, G.GRASS_DARK, 2, 6)
+			G.draw_palm(self, c + Vector2(-tl * 2, tl * 0.3), tl * 0.7, t, false)
+			G.draw_palm(self, c + Vector2(tl * 2.1, tl * 0.4), tl * 0.6, t + 1.0, false)
+			if tx:
+				var h := tl * 1.4
+				draw_texture_rect(tx, Rect2(c + Vector2(-h * 0.38, -h * 0.75 + sin(t * 3.0) * 3.0), Vector2(h * 0.76, h)), false)
+		1:
+			# noite de tempestade: raio e pedaços se espalhando
+			var k: float = clamp(t / 1.2, 0.0, 1.0)
+			var rng := RandomNumberGenerator.new()
+			rng.seed = 3
+			for i in 9:
+				var dir := Vector2.from_angle(rng.randf() * TAU)
+				var spread: float = lerp(0.12, rng.randf_range(0.55, 1.0), k)
+				var q := c + Vector2(dir.x * (r.size.x * 0.5 - tl), dir.y * (r.size.y * 0.5 - tl)) * spread
+				draw_set_transform(q, rng.randf() * 0.8 * k + sin(t * 2.0 + i) * 0.1, Vector2.ONE)
+				G.rounded_box(self, Rect2(-Vector2(tl, tl) * 0.45, Vector2(tl, tl) * 0.9), G.SAND, G.SAND_DARK, 3, 8)
+				G.rounded_box(self, Rect2(-Vector2(tl, tl) * 0.28, Vector2(tl, tl) * 0.56), G.GRASS, G.GRASS_DARK, 2, 6)
+			draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+			if fmod(t, 1.6) < 0.25:
+				var pts := PackedVector2Array([c + Vector2(30, -r.size.y * 0.5), c + Vector2(-10, -60), c + Vector2(20, -50), c + Vector2(-5, 10)])
+				draw_polyline(pts, Color(0.8, 0.9, 1.0, 0.5), 16, true)
+				draw_polyline(pts, Color(1, 1, 0.85), 5, true)
+		2:
+			# o Tobé numa peça, com os amigos do mar em volta
+			var q := c + Vector2(0, 10)
+			G.rounded_box(self, Rect2(q - Vector2(tl, tl) * 0.6, Vector2(tl, tl) * 1.2), G.SAND, G.SAND_DARK, 3, 10)
+			G.rounded_box(self, Rect2(q - Vector2(tl, tl) * 0.4, Vector2(tl, tl) * 0.8), G.GRASS, G.GRASS_DARK, 2, 8)
+			if tx:
+				var h := tl * 1.1
+				draw_texture_rect(tx, Rect2(q + Vector2(-h * 0.38, -h * 0.62 + sin(t * 3.0) * 3.0), Vector2(h * 0.76, h)), false)
+			G.draw_turtle(self, c + Vector2(-r.size.x * 0.3, 30), 30, t, -0.3)
+			G.draw_crab(self, c + Vector2(r.size.x * 0.28, 50), 26, -1, t, false)
+			G.draw_album_item(self, "amigo_baleia", c + Vector2(r.size.x * 0.3, -60), 34)
+			for i in 3:
+				var a := t * 0.8 + i * TAU / 3.0
+				var pq := c + Vector2(cos(a) * r.size.x * 0.18, sin(a) * r.size.y * 0.3)
+				G.rounded_box(self, Rect2(pq - Vector2(tl, tl) * 0.25, Vector2(tl, tl) * 0.5), G.SAND, G.SAND_DARK, 2, 6)
+
+
+# ---------- final: a Ilha-Mãe voltou ----------
+
+func open_victory() -> void:
+	victory_open = true
+	t = 0.0
+
+
+func _victory_panel(vp: Vector2) -> Rect2:
+	var sz := Vector2(min(vp.x - 32, 820.0), min(vp.y - 32, 600.0))
+	return Rect2((vp - sz) * 0.5, sz)
+
+
+func _victory_button(vp: Vector2, i: int) -> Rect2:
+	var p := _victory_panel(vp)
+	var w := (p.size.x - 120) * 0.5
+	return Rect2(p.position.x + 40 + i * (w + 40), p.end.y - 104, w, 76)
+
+
+func _draw_victory(vp: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.05, 0.1, 0.2, 0.6))
+	# fogos: estouros coloridos que se repetem
+	for f in 7:
+		var cyc := fmod(t * 0.7 + f * 0.37, 1.0)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = f * 31 + int(t * 0.7 + f * 0.37)
+		var c := Vector2(rng.randf_range(0.1, 0.9) * vp.x, rng.randf_range(0.1, 0.5) * vp.y)
+		var col: Color = [G.GOLD, Color("ff4f6d"), Color("7dff8a"), Color("7fd3ff"), Color.WHITE][f % 5]
+		for k in 14:
+			var a := TAU * k / 14.0
+			draw_circle(c + Vector2.from_angle(a) * cyc * 110.0, 5.0 * (1.0 - cyc) + 1.0, Color(col, 1.0 - cyc))
+	var k0: float = clamp(t / 0.4, 0.0, 1.0)
+	var p := _victory_panel(vp)
+	p.position.y += (1.0 - (1.0 - pow(1.0 - k0, 3.0))) * 200.0
+	G.rounded_box(self, p.grow(8), G.GOLD_DARK, Color(0, 0, 0, 0), 0, 44)
+	G.rounded_box(self, p, Color("fff6d8"), G.GOLD, 8, 36)
+	draw_string(G.font, Vector2(p.position.x, p.position.y + 62), "A Ilha-Mãe voltou!", HORIZONTAL_ALIGNMENT_CENTER, p.size.x, 46, Color("c2306b"))
+	# a ilha inteira de novo, com o coração no meio e o Tobé
+	var c := Vector2(p.get_center().x, p.position.y + 200)
+	var tl := 48.0
+	for y in range(-1, 2):
+		for x in range(-3, 4):
+			if abs(x) + abs(y) > 3:
+				continue
+			var q := c + Vector2(x, y) * tl
+			G.rounded_box(self, Rect2(q - Vector2(tl, tl) * 0.5, Vector2(tl, tl)), G.SAND, G.SAND_DARK, 3, 8)
+			G.rounded_box(self, Rect2(q - Vector2(tl, tl) * 0.32, Vector2(tl, tl) * 0.64), G.GRASS, G.GRASS_DARK, 2, 6)
+	draw_circle(c, 40 + sin(t * 3.0) * 4.0, Color(1, 0.85, 0.4, 0.35))
+	G.draw_heart_big(self, c, 22 + sin(t * 4.0) * 2.0)
+	var tx := G.tex("tobe")
+	if tx:
+		var h := 84.0
+		var hop: float = -abs(sin(t * 5.0)) * 12.0
+		var tr := Rect2(c + Vector2(tl * 1.6 - h * 0.38, -h * 0.8 + hop), Vector2(h * 0.76, h))
+		draw_texture_rect(tx, tr, false)
+		G.draw_look(self, main.look, tr)
+	var lines := ["O Tobé juntou os pedaços e trouxe o coração de volta.", "Obrigado, amigos do mar!",
+		"+%s pontos · a tempestade passou" % _fmt(G.HEART_POINTS)]
+	for i in lines.size():
+		draw_string(G.font, Vector2(p.position.x + 30, p.position.y + 312 + i * 36), lines[i], HORIZONTAL_ALIGNMENT_CENTER, p.size.x - 60, 24 if i < 2 else 20, Color("4a3418") if i < 2 else Color("8a5a2b"))
+	for i in 2:
+		var b := _victory_button(vp, i)
+		b.position.y = p.end.y - 104
+		var fill := Color("5cc85a") if i == 0 else Color("4fb3d9")
+		var dark := Color("23722f") if i == 0 else Color("1d4f8c")
+		G.rounded_box(self, b.grow(5), dark, Color(0, 0, 0, 0), 0, 30)
+		G.rounded_box(self, b, fill, fill.lightened(0.3), 4, 26)
+		draw_string(G.font, Vector2(b.position.x, b.get_center().y + 10), "Continuar jogando" if i == 0 else "Voltar ao menu", HORIZONTAL_ALIGNMENT_CENTER, b.size.x, 26, Color.WHITE)
